@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="t">
+  <title id="t">sandy: a squirrel peeking out of a locked box</title>
+  <!-- Original mascot for the sandy project. -->
+  <rect width="128" height="128" rx="26" fill="#1d3557"/>
+  <circle cx="106" cy="22" r="3" fill="#a8dadc" opacity=".5"/>
+  <circle cx="18" cy="26" r="2" fill="#a8dadc" opacity=".4"/>
+
+  <!-- box interior (back rim) -->
+  <path d="M22 76 L36 66 H106 L106 76 Z" fill="#5e3a1c"/>
+
+  <!-- tail, curling up out of the box -->
+  <path d="M46 78 C26 70 18 44 34 28 C48 14 72 22 68 40 C66 52 50 52 50 42 C44 52 46 66 58 74 Z" fill="#9c4f22"/>
+  <path d="M46 70 C32 62 28 44 38 34 C46 26 58 28 60 36" fill="none" stroke="#c8743a" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+
+  <!-- head -->
+  <path d="M68 50 L71 34 L80 47 Z" fill="#9c4f22"/>
+  <path d="M70.5 47 L72 39 L76.5 45.5 Z" fill="#f2a07b"/>
+  <ellipse cx="78" cy="68" rx="15" ry="10" fill="#c8743a"/>
+  <circle cx="78" cy="60" r="14" fill="#c8743a"/>
+  <ellipse cx="90" cy="64" rx="8" ry="6.5" fill="#c8743a"/>
+  <ellipse cx="86" cy="67" rx="5" ry="3.5" fill="#f2d3a6"/>
+  <circle cx="83" cy="56" r="2.6" fill="#1b1b1b"/>
+  <circle cx="83.9" cy="55.2" r=".9" fill="#fff"/>
+  <circle cx="97" cy="62.5" r="2" fill="#3a1f10"/>
+
+  <!-- box front -->
+  <rect x="22" y="76" width="84" height="38" rx="3" fill="#8d5a2b"/>
+  <rect x="22" y="76" width="84" height="5" fill="#a66d38"/>
+  <path d="M22 89 H106 M22 101 H106" stroke="#6f4420" stroke-width="2"/>
+  <path d="M36 81 V114 M92 81 V114" stroke="#6f4420" stroke-width="2"/>
+  <!-- box side -->
+  <path d="M106 76 L116 68 V106 L106 114 Z" fill="#6f4420"/>
+  <path d="M106 66 L116 68 L106 76 Z" fill="#a66d38"/>
+
+  <!-- paws over the edge -->
+  <ellipse cx="66" cy="77" rx="5" ry="3.6" fill="#c8743a"/>
+  <ellipse cx="88" cy="77" rx="5" ry="3.6" fill="#c8743a"/>
+  <path d="M63 78.5 V80 M66 78.8 V80.5 M69 78.5 V80 M85 78.5 V80 M88 78.8 V80.5 M91 78.5 V80" stroke="#9c4f22" stroke-width="1.2" stroke-linecap="round"/>
+
+  <!-- lock plate with keyhole -->
+  <rect x="56" y="88" width="16" height="16" rx="3" fill="#e9c46a"/>
+  <circle cx="64" cy="94.5" r="2.2" fill="#3a1f10"/>
+  <path d="M63 96 H65 L65.8 101 H62.2 Z" fill="#3a1f10"/>
+</svg>

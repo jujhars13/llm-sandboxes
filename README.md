@@ -1,5 +1,7 @@
 # llm-sandboxes
 
+<p align="center"><img src="docs/images/sandy.svg" alt="sandy, a squirrel peeking out of a locked box" width="128"></p>
+
 **sandy** runs LLM coding harnesses (Claude Code and pi by default, Codex optional) inside disposable, locked-down KVM virtual machines, with everything they do recorded on the host.
 
 > **Status: design only.** Nothing here has been built or tested yet. See [PLAN.md](PLAN.md) for the milestones and [docs/adr/](docs/adr/) for the decisions behind the design.
