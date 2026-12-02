@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-02. **Host:** Ubuntu 26.04.1 LTS (x86_64, 16 cores, 14 GiB), Docker 29.10, Incus 7.7 (Zabbly stable), Go 1.27.4.
 
-M0's job was to retire the risky assumptions before writing much Go. Most held. One did not: **exec environment variables are visible through the Incus API** (see [Secrets in exec env](#secrets-in-exec-env)), which needs a decision before M1 implements secret handling.
+M0's job was to retire the risky assumptions before writing much Go. Most held. One did not: **exec environment variables are visible through the Incus API** (see [Secrets in exec env](#secrets-in-exec-env)). That exposure is accepted and documented in ADR 0010.
 
 Spike code and configs are in [`spikes/m0/`](../spikes/m0/).
 
@@ -12,7 +12,7 @@ Spike code and configs are in [`spikes/m0/`](../spikes/m0/).
 |---|---|
 | Incus source | Zabbly stable, 7.7 (client and server). Matches the v7 Go client, so the v7-client/6.0-daemon risk is gone |
 | v7 Go client: create, start, exec (env, PTY, window size), file push/pull, stop, delete | ✅ all work. VM create + start from a cached image: 3 s |
-| Exec env visible via Incus | ❌ **yes**, in operation metadata and `incus monitor` events (not in on-disk logs or instance config) |
+| Exec env visible via Incus | ⚠️ **yes**, in operation metadata and `incus monitor` events (not in on-disk logs or instance config). Accepted and documented in ADR 0010 |
 | virtiofs hot add / hot remove / `readonly` toggle on a running VM | ✅ all live, no restart needed |
 | Static IP via `ipv4.address` on the NIC | ✅ fixed DHCP lease on sandybr0 (also via `device set` on an existing NIC) |
 | No DNS, no route from the guest | ✅ `getent` fails, direct `1.1.1.1` times out |
@@ -22,7 +22,7 @@ Spike code and configs are in [`spikes/m0/`](../spikes/m0/).
 | Hardened run: host network, uid 64128, read-only rootfs, `cap_drop ALL`, listen 10.88.0.1 only | ✅ |
 | Ubuntu 26.04 `nodejs` ≥ 22 | ✅ 22.22.1 |
 | Claude Code and pi install from `registry.npmjs.org` only, through the proxy | ✅ |
-| Pinned harness versions | Claude Code 2.1.334 ✅ still latest. pi ⚠️ **renamed** (see below) |
+| Pinned harness versions | Claude Code 2.1.334 ✅. pi ✅ renamed to `@earendil-works/pi-coding-agent`, pinned at 1.7.0 |
 | `cloud-init clean` + re-run on an image built from a local image | ✅ behaves like a first boot |
 | Removing sudo | ⚠️ 26.04 ships **sudo-rs**: remove both `sudo` and `sudo-rs`. Then cloud-init, auditd and `incus-agent` are fine |
 | v1 bash flow end to end | ⏭️ skipped: everything it would prove was exercised directly above |
@@ -56,7 +56,7 @@ This answers ADR 0010's open question with "yes". Options, for a decision:
 2. **Deliver secrets over stdin.** Exec a small guest wrapper (`sandy-exec`, baked into `sandy-base`) that reads one JSON line of env from stdin with echo off, sets it, then `exec`s the harness on the PTY. Stdin is websocket data, not operation metadata. Costs a guest binary, and care with PTY mode (`stty -echo` before reading).
 3. **Bring proxy-side key injection (M4) forward**, so the key never enters the VM at all. Biggest change; also removes the "agent can exfiltrate the key" risk.
 
-My recommendation: 1 now (documented in ADR 0010), with 3 as the real fix in M4; 2 only if Incus API access beyond root is ever expected.
+**Decision (2026-12-02): option 1.** Documented in ADR 0010, with 3 as the real fix in M4. Option 2 is worth revisiting only if non-root access to the Incus API is ever expected.
 
 ### smokescreen
 
@@ -67,12 +67,10 @@ My recommendation: 1 now (documented in ADR 0010), with 3 as the real fix in M4;
 
 ### Harnesses
 
-- `@mariozechner/pi-coding-agent` is **deprecated**: "please use @earendil-works/pi-coding-agent instead going forward". The new package has the same maintainers and is at **1.7.0** (the old one stopped at 0.73.1). ADR 0013 and `examples/config/images/default.yaml` need the new name and a version chosen; the jump from 0.73 to 1.x should be tried first.
+- `@mariozechner/pi-coding-agent` is **deprecated**: "please use @earendil-works/pi-coding-agent instead going forward". The new package has the same maintainers and is at **1.7.0** (the old one stopped at 0.73.1). **Tried 1.7.0:** it installs from `registry.npmjs.org` only (engines `node >=22.19.0`, satisfied by 22.22.1), `pi --version` and `--help` run as an unprivileged user, and startup makes no network calls. ADR 0013 and `examples/config/images/default.yaml` now pin `@earendil-works/pi-coding-agent@1.7.0`.
 - Both `claude --version` and `pi --version` run as uid 1000 with no DNS. A real session (needs a key) is still to do.
 
 ## Still open
 
 - `tcpdump -i any port 53` during a denied CONNECT (needs root).
 - A real Claude Code and pi session through the proxy (needs a key).
-- Decision on exec-env exposure (above).
-- pi package rename and version.
