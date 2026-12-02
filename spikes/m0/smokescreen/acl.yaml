@@ -1,0 +1,13 @@
+---
+version: v1
+services: []
+default:
+  project: sandy
+  action: enforce
+  allowed_domains:
+    - registry.npmjs.org
+    - api.anthropic.com
+    - archive.ubuntu.com
+    - security.ubuntu.com
+    - "*.archive.ubuntu.com"
+    - api.openai.com

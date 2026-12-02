@@ -32,4 +32,4 @@ Use **[smokescreen](https://github.com/stripe/smokescreen)** (Stripe):
 
 - No hot reload: SIGHUP is graceful shutdown, so allowlist changes need `docker restart sandy-proxy` (~1s of dropped tunnels).
 - No per-client identity without mTLS until phase 2; all VMs share one ACL.
-- Image tag and digest to be pinned in M0.
+- Image tag and digest to be pinned in M0. Pinned: `ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8`. `allow_missing_role` is YAML only (no CLI flag), so the proxy runs with `--config-file`.

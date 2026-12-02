@@ -1,0 +1,7 @@
+#cloud-config
+users:
+  - name: agent
+    uid: "1001"
+    shell: /bin/bash
+runcmd:
+  - [sh, -c, "echo derived-ok > /root/derived-marker"]

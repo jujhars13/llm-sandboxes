@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-02):** researched, nothing built or tested.
+**Status (2026-12-02):** M0 spikes run ([findings](docs/m0-findings.md)); two checks and one decision open. M1 scaffolding in place.
 
 ## What changes from v1
 
@@ -26,19 +26,19 @@ Dropped: NFS shares ([ADR 0008](docs/adr/0008-virtiofs-for-shares-not-nfs.md)).
 
 Goal: retire the risky assumptions before writing much Go.
 
-- [ ] Install Go and Incus (Docker 29.10 already present). Decide: Ubuntu's incus 6.0.5 LTS or the Zabbly stable repo.
-- [ ] Run the v1 bash flow by hand end to end (bridge, nft table, golden image, `up`, `codex`, `down`).
-- [ ] Spike: v7 Incus Go client (`github.com/lxc/incus/v7/client`) against the installed daemon: create, exec with env + PTY, file pull, delete.
-- [ ] Spike: virtiofs with `io.bus: virtiofs` set explicitly. Hot-add a share to a running VM, hot-remove it, toggle `readonly`. Record which need stop/edit/start.
-- [ ] Check whether `incus monitor`, operation metadata or incus-agent logs echo exec environment variables (ADR 0010, 0014).
-- [ ] Pick and pin the smokescreen image tag and digest.
-- [ ] Check Ubuntu 26.04's `nodejs` is ≥ 22 (Claude Code's minimum).
-- [ ] Check Claude Code and pi install from `registry.npmjs.org` only, work through `HTTPS_PROXY` with no guest DNS, and Claude Code with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` leaves no denied requests in a normal session.
-- [ ] Pin Claude Code and pi versions (latest at time of writing: 2.1.334 and 0.73.1).
-- [ ] Spike: on an image built `from` another local image, `cloud-init clean` + re-run behaves like a first boot.
-- [ ] Spike: `ipv4.address` on the NIC gives the VM a fixed DHCP address on sandybr0.
-- [ ] Check that removing the `sudo` package doesn't break cloud-init, auditd or `incus-agent`.
-- [ ] Confirm whether smokescreen denies CGNAT (100.64.0.0/10) by default.
+- [x] Install Go and Incus (Docker 29.10 already present). Decided: Zabbly stable (Incus 7.7).
+- [x] ~~Run the v1 bash flow by hand end to end~~: skipped, each piece was exercised directly by the spikes below.
+- [x] Spike: v7 Incus Go client (`github.com/lxc/incus/v7/client`) against the installed daemon: create, exec with env + PTY, file pull, delete.
+- [x] Spike: virtiofs with `io.bus: virtiofs` set explicitly. Hot-add a share to a running VM, hot-remove it, toggle `readonly`. Record which need stop/edit/start. **None do.**
+- [x] Check whether `incus monitor`, operation metadata or incus-agent logs echo exec environment variables (ADR 0010, 0014). **They do**; decision needed (see findings).
+- [x] Pick and pin the smokescreen image tag and digest (`v1.0.1@sha256:e62052a1…0556e8`).
+- [x] Check Ubuntu 26.04's `nodejs` is ≥ 22 (Claude Code's minimum): 22.22.1.
+- [ ] Check Claude Code and pi install from `registry.npmjs.org` only, work through `HTTPS_PROXY` with no guest DNS, and Claude Code with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` leaves no denied requests in a normal session. Install and no-DNS parts done; a real session (needs a key) and a `tcpdump` of host DNS are still to do.
+- [ ] Pin Claude Code and pi versions. Claude Code 2.1.334 confirmed; pi was renamed to `@earendil-works/pi-coding-agent` (1.7.0), version to choose.
+- [x] Spike: on an image built `from` another local image, `cloud-init clean` + re-run behaves like a first boot.
+- [x] Spike: `ipv4.address` on the NIC gives the VM a fixed DHCP address on sandybr0.
+- [x] Check that removing the `sudo` package doesn't break cloud-init, auditd or `incus-agent`. It doesn't; 26.04 also needs `sudo-rs` removed.
+- [x] Confirm whether smokescreen denies CGNAT (100.64.0.0/10) by default: it does.
 
 Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 
@@ -149,6 +149,6 @@ Secrets and host git:
 
 ## Open questions
 
-- Is CGNAT denied by smokescreen by default? (Covered by the explicit `deny_ranges` entry either way.)
-- Exact smokescreen release tag and digest.
-- Does Incus echo exec env vars in events or operation metadata?
+- ~~Is CGNAT denied by smokescreen by default?~~ Yes (M0).
+- ~~Exact smokescreen release tag and digest.~~ `ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8` (M0).
+- ~~Does Incus echo exec env vars in events or operation metadata?~~ Yes (M0). Open instead: which mitigation ([findings](docs/m0-findings.md#secrets-in-exec-env)).
