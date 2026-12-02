@@ -1,0 +1,20 @@
+# ~/.config/sandy/sandboxes/claude-review.yaml
+# Claude Code reviewing a codebase it can read but not change.
+# No `image`: uses default_image (sandy-default, which has claude and pi).
+
+name: claude-review
+size: {cpu: 8, memory: 16GiB, disk: 40GiB}   # inline instead of a named size
+ip: 10.88.0.22
+harness: claude
+
+mounts:
+  - {source: ~/code/big-monorepo, path: /work, mode: ro}
+  # rw would let it write notes back; host git then runs hardened (ADR 0009)
+  - {source: ~/reviews/big-monorepo, path: /notes, mode: rw}
+
+# Extra domains for this VM only. Accepted now, enforced from M4 (per-VM ACLs).
+allowlist_extra:
+  - docs.python.org
+
+snapshot_before_run: false
+ephemeral: false

@@ -1,0 +1,29 @@
+# ~/.config/sandy/sandboxes/proj1.yaml
+# Codex working on a git repo, with a read-only dataset alongside.
+# Uses the optional Codex image; claude and pi are there too (`sandy run proj1 pi`).
+
+name: proj1                   # must match the file name
+image: sandy-codex
+size: default
+ip: 10.88.0.21                # static, so proxy logs map to exactly one VM
+harness: codex
+
+mounts:
+  # clone: `git clone --local` into ~/.local/state/sandy/wt/proj1 on branch
+  # sandy/proj1, mounted as /work; `down` fetches the branch back (ADR 0009).
+  - {source: ~/code/proj1, path: /work, mode: clone}
+  - {source: ~/datasets/proj1-fixtures, path: /data, mode: ro}
+
+# Non-secret environment for every exec in this sandbox (ADR 0014).
+# Secret-looking names (*_KEY, *_TOKEN, ...) are rejected here.
+env:
+  GOFLAGS: -mod=mod
+  NODE_OPTIONS: --max-old-space-size=4096
+
+# Extra secret names, on top of the harness's own (codex: OPENAI_API_KEY).
+# Values come from config.yaml `secrets:`, read at exec time, never stored.
+# NB: anything given to the VM can be read, and sent out, by the agent.
+secrets: [GITHUB_TOKEN]
+
+snapshot_before_run: true     # `sandy reset proj1` rolls back to it
+ephemeral: false              # keep off until the live audit stream is proven

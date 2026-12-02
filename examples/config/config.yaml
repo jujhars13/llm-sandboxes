@@ -1,0 +1,70 @@
+# ~/.config/sandy/config.yaml: settings shared by every sandbox.
+# Never read from inside a mount source (ADR 0005).
+
+network:
+  bridge: sandybr0            # Incus managed bridge, NAT and IPv6 off
+  cidr: 10.88.0.0/24
+  proxy: 10.88.0.1:3128       # sandy-proxy (smokescreen) listens here only
+  build_ip: 10.88.0.2         # reserved for image build VMs (ADR 0012)
+
+# Image layers: `base` is a remote image, `from` is another image here.
+# Paths are relative to this file.
+images:
+  sandy-base:    {base: images:ubuntu/26.04/cloud, cloud_init: images/base.yaml}
+  sandy-default: {from: sandy-base,    cloud_init: images/default.yaml}   # Claude Code + pi
+  sandy-codex:   {from: sandy-default, cloud_init: images/codex.yaml}     # optional: + Codex
+default_image: sandy-default  # used when a sandbox file omits `image` (ADR 0013)
+images_max_age: 7d            # doctor warns on older images
+images_keep: 3                # dated builds kept per image for rollback
+
+# Shared proxy allowlist (one ACL for all VMs until M4).
+# NB: "*.x" does not match "x"; list both when both are needed.
+allowlist:
+  # LLM APIs
+  - api.openai.com
+  - auth.openai.com
+  - chatgpt.com
+  - api.anthropic.com
+  # Package registries
+  - registry.npmjs.org
+  - pypi.org
+  - files.pythonhosted.org
+  # Distro mirrors (needed by image builds until the build role exists)
+  - archive.ubuntu.com
+  - security.ubuntu.com
+  # Code hosting is also an exfil channel (gists, pushes); remove if not needed
+  - github.com
+  - "*.githubusercontent.com"
+
+sizes:
+  default: {cpu: 4, memory: 8GiB, disk: 30GiB}
+  small:   {cpu: 2, memory: 4GiB, disk: 20GiB}
+  big:     {cpu: 8, memory: 16GiB, disk: 60GiB}
+
+# What `sandy run <name> [harness]` starts. Secrets are names only; values
+# come from `secrets:`. `env` is for non-secret settings only.
+# Exec environment layers (ADR 0014): base < proxy < harness env < sandbox env < secrets.
+# HOME, USER, LOGNAME, SHELL and the proxy variables are reserved.
+harnesses:
+  claude:                     # in sandy-default
+    cmd: [claude]
+    secrets: [ANTHROPIC_API_KEY]
+    env:
+      DISABLE_AUTOUPDATER: "1"                          # version is pinned in the image
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"     # no telemetry to allowlist
+  pi:                         # in sandy-default
+    cmd: [pi]
+    secrets: [ANTHROPIC_API_KEY]   # the key for whichever provider pi uses
+  codex:                      # needs image: sandy-codex
+    cmd: [codex, --full-auto]
+    secrets: [OPENAI_API_KEY]
+  shell:
+    cmd: [bash, -l]
+    secrets: []
+
+# Where secret values come from. Values are only ever sent in the exec
+# environment over the Incus socket: never argv, Incus config, cloud-init or images (ADR 0010).
+secrets:
+  OPENAI_API_KEY:    {keyring: sandy/openai}
+  ANTHROPIC_API_KEY: {file: ~/.config/sandy/secrets/anthropic}   # must be mode 0600
+  GITHUB_TOKEN:      {keyring: sandy/github}   # used by sandboxes that list it

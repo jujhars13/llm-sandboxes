@@ -1,0 +1,10 @@
+# ~/.config/sandy/sandboxes/scratch.yaml
+# Minimal throwaway sandbox: no mounts, small, plain shell. claude and pi
+# are installed, since it uses the default image.
+
+name: scratch
+size: small
+ip: 10.88.0.23
+harness: shell
+mounts: []
+ephemeral: true               # deleted on stop; only once audit streaming is proven (M3)
