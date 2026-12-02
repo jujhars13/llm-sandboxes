@@ -1,0 +1,49 @@
+version: 2
+
+project_name: sandy
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: sandy
+    main: ./cmd/sandy
+    binary: sandy
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/jujhars13/llm-sandboxes/internal/version.Version={{.Version}}
+      - -X github.com/jujhars13/llm-sandboxes/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/jujhars13/llm-sandboxes/internal/version.Date={{.Date}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    # Linux only: sandy needs /dev/kvm and Incus.
+    goos: [linux]
+    goarch: [amd64, arm64]
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+sboms:
+  - artifacts: archive
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+
+release:
+  draft: false
+  prerelease: auto

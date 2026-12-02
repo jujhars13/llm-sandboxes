@@ -1,0 +1,51 @@
+#cloud-config
+# sandy-base: agent user, proxy, auditd, common tools, hardening (ADR 0012).
+# Runs once at build time; sandy disables cloud-init before publishing.
+
+users:                        # no "default": no ubuntu user is created
+  - name: agent
+    uid: "1000"               # matches the host user so /work files come back owned by you
+    shell: /bin/bash
+    lock_passwd: true
+
+disable_root: true
+
+apt:
+  http_proxy: http://10.88.0.1:3128
+  https_proxy: http://10.88.0.1:3128
+
+package_update: true
+package_upgrade: true
+packages:
+  - git
+  - curl
+  - ca-certificates
+  - build-essential
+  - python3
+  - python3-venv
+  - nodejs
+  - npm
+  - ripgrep
+  - jq
+  - auditd
+
+write_files:
+  # Fallback for login shells only; sandy sets proxy vars on every exec (ADR 0014)
+  - path: /etc/profile.d/proxy.sh
+    content: |
+      export http_proxy=http://10.88.0.1:3128 https_proxy=http://10.88.0.1:3128
+      export HTTP_PROXY=$http_proxy HTTPS_PROXY=$https_proxy no_proxy=localhost,127.0.0.1
+  - path: /etc/audit/rules.d/sandy.rules
+    content: |
+      -a always,exit -F arch=b64 -S execve,execveat -k exec
+      -a always,exit -F arch=b64 -S connect -k net
+      -w /etc -p wa -k etc_write
+      -w /home/agent -p wa -k home_write
+
+runcmd:
+  - [augenrules, --load]
+  - [systemctl, enable, --now, auditd]
+  # Hardening: no sudo, no ssh, no snapd. incus-agent must stay.
+  - [apt-get, purge, -y, sudo, openssh-server, snapd]
+  - [apt-get, autoremove, -y]
+  - [passwd, --lock, root]

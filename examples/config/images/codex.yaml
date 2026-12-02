@@ -1,0 +1,6 @@
+#cloud-config
+# sandy-codex: optional layer built from sandy-default, adds Codex (ADR 0013).
+
+runcmd:
+  - [sh, -c, "HTTPS_PROXY=http://10.88.0.1:3128 npm install -g @openai/codex@0.173.0"]
+  - [sh, -c, "command -v codex"]

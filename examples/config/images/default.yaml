@@ -1,0 +1,15 @@
+#cloud-config
+# sandy-default: built from sandy-base. The default image for every sandbox:
+# Claude Code and pi, both pinned (ADR 0013). Bump versions here, then
+# `sandy build sandy-default`.
+
+runcmd:
+  - - sh
+    - -c
+    - >-
+      HTTPS_PROXY=http://10.88.0.1:3128
+      npm install -g
+      @anthropic-ai/claude-code@2.1.334
+      @mariozechner/pi-coding-agent@0.73.1
+  # Fail the build if either harness is missing
+  - [sh, -c, "command -v claude && command -v pi"]
