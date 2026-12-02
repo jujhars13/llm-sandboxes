@@ -1,4 +1,4 @@
-# llm-sandboxes
+# Sandy llm-sandboxes
 
 <p align="center"><img src="docs/images/sandy.svg" alt="sandy, a squirrel peeking out of a locked box" width="128"></p>
 
