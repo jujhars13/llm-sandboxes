@@ -25,10 +25,10 @@ Rules the CLI enforces (strict decoding, unknown keys are errors):
 
 - Each sandbox `ip` is inside `network.cidr`, not the gateway, proxy or build IP, and unique across `sandboxes/`.
 - `size` is a name from `sizes:` or an inline `{cpu, memory, disk}`.
-- `harness` and `image` name entries in `config.yaml`; `image` is optional and defaults to `default_image`. The harness must be installed in that image.
+- `harness` and `image` name entries in `config.yaml`; `image` is optional and defaults to `default_image`. The harness must be installed in that image (not checked yet: images don't declare which harnesses they contain).
 - Mount sources exist, and no config file lives inside a mount source.
 - Secret files must be mode 0600.
 - `env:` can't set reserved names (`HOME`, `USER`, `LOGNAME`, `SHELL`, proxy variables) or secret-looking names (`*_KEY`, `*_TOKEN`, `*_SECRET`, …); those go in `secrets:`, which must name entries in `config.yaml` (ADR 0014).
 - `allowlist_extra` is accepted but has no effect until per-VM proxy ACLs land (M4); `sandy` warns.
 
-These files are the reference for the schema until `internal/config` exists; once it does, a unit test parses them.
+`internal/config` defines the schema, and a unit test loads these files, so they can't drift from it.

@@ -48,7 +48,7 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [x] `justfile` with `build`, `test`, `test-integration`, `lint` (golangci-lint), `fmt` and `install` recipes. CI and docs call `just` recipes rather than raw `go` commands.
 - [x] GitHub Actions: CI (tidy check, golangci-lint, `just test`, goreleaser snapshot build) and tag-triggered release (linux amd64/arm64 tarballs, checksums, SBOM, build provenance attestation). Dependabot for Go modules and actions.
 - [ ] Pin GitHub Actions to commit SHAs.
-- [ ] Sample configs in `examples/` parse and validate in a unit test once `internal/config` exists.
+- [x] Sample configs in `examples/` parse and validate in a unit test (`internal/config`).
 - [ ] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts; fake for tests.
 - [ ] Commands: `build`, `up`, `shell`, `run`, `logs`, `down`, `ls`.
 - [ ] Interactive exec: raw mode, PTY, `window-resize` on the control websocket.
@@ -56,7 +56,7 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [ ] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain), cloud-init.
 - [ ] `build <image>` for a single layer from a remote base: build VM, `cloud-init status --wait` (fail on error/degraded), disable cloud-init, publish as `<image>/<date>`, move the plain alias.
 - [ ] `assets/images/base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013).
-- [ ] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
+- [x] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
 - [ ] Harness `env` (non-secret) applied on exec; `sandy run <name> [harness]` picks any installed harness.
 - [ ] Proxy lifecycle via `docker compose -p sandy` (up/ps/restart).
 - [ ] Unit tests: rendered assets as golden files, command logic against the fake.
@@ -65,7 +65,7 @@ Exit: `sandy up` → `run` → `down` works with smokescreen replacing squid; ch
 
 ### M2: config and safety
 
-- [ ] Global + per-sandbox YAML, strict decoding, validation (IP inside CIDR and unique, mounts exist, no config inside a mount source).
+- [x] Global + per-sandbox YAML, strict decoding, validation (IP inside CIDR and unique, mounts exist, no config inside a mount source). Done early, in M1; not yet checked: that a sandbox's harness is installed in its image (images don't declare their harnesses yet).
 - [ ] Static IP per sandbox via `ipv4.address` on the NIC (not cloud-init).
 - [ ] Multiple mounts with `rw` / `ro` modes.
 - [ ] `doctor` (read-only checks) and `setup` (idempotent root steps).
