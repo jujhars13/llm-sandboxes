@@ -20,7 +20,7 @@ sandy-base      OS, agent user, proxy, auditd, hardening        (rarely changes)
 
 - **`sandy-default`** adds the two default harnesses, each pinned with npm:
   - Claude Code: `@anthropic-ai/claude-code` (command `claude`, needs Node ≥ 22)
-  - pi: `@mariozechner/pi-coding-agent` (command `pi`)
+  - pi: `@earendil-works/pi-coding-agent` (command `pi`). Renamed upstream from `@mariozechner/pi-coding-agent`, which is deprecated at 0.73.1; pinned at 1.7.0 after the M0 check (2026-12-02).
 - Harnesses live in a layer of their own rather than in `sandy-base`. Harness versions change far more often than the OS layer, so bumping one rebuilds only `sandy-default` and its children.
 - **Codex** stays available as an optional `sandy-codex` layer built `from: sandy-default`.
 - The global config sets `default_image: sandy-default`, and a sandbox file may omit `image`.

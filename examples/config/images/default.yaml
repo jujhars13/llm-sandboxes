@@ -10,6 +10,6 @@ runcmd:
       HTTPS_PROXY=http://10.88.0.1:3128
       npm install -g
       @anthropic-ai/claude-code@2.1.334
-      @mariozechner/pi-coding-agent@0.73.1
+      @earendil-works/pi-coding-agent@1.7.0
   # Fail the build if either harness is missing
   - [sh, -c, "command -v claude && command -v pi"]

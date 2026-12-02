@@ -83,6 +83,8 @@ secrets:
   GITHUB_TOKEN:      {keyring: sandy/github}
 ```
 
+> **Note:** secret values never appear in argv, instance config or files in the VM, but Incus includes the exec environment in its operation metadata and events. Anyone in `incus-admin` (root-equivalent) running `incus monitor` while a session starts will see them ([ADR 0010](docs/adr/0010-secrets-by-reference-exec-env-only.md)).
+
 Each sandbox is one file in `~/.config/sandy/sandboxes/<name>.yaml`:
 
 ```yaml
