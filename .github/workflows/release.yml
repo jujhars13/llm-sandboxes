@@ -15,10 +15,10 @@ jobs:
       id-token: write        # sign build provenance
       attestations: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Tag is semver and on main
@@ -27,9 +27,9 @@ jobs:
             || { echo "::error::$GITHUB_REF_NAME is not a semver tag"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
-      - uses: extractions/setup-just@v3
+      - uses: extractions/setup-just@v4
       - run: just test
-      - uses: goreleaser/goreleaser-action@v6
+      - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
           args: build --clean --single-target
@@ -41,12 +41,12 @@ jobs:
           echo "$got"
           [[ "$got" == "$want"* ]] || { echo "::error::expected '$want...', got '$got'"; exit 1; }
       - uses: anchore/sbom-action/download-syft@v0
-      - uses: goreleaser/goreleaser-action@v6
+      - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-checksums: dist/checksums.txt
