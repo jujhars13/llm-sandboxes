@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-02):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1 scaffolding in place.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env and `incusx` done.
 
 ## What changes from v1
 
@@ -50,15 +50,16 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [ ] Pin GitHub Actions to commit SHAs.
 - [x] Versioning: tag is the version, `just release`, release workflow checks (ADR 0015).
 - [ ] Add the `v*` tag ruleset in GitHub settings (steps in README → Releasing).
-- [ ] Sample configs in `examples/` parse and validate in a unit test once `internal/config` exists.
-- [ ] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts; fake for tests.
+- [x] Sample configs in `examples/` parse and validate in a unit test (`internal/config`).
+- [x] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts, typed errors (`ErrNotFound`, `ErrExists`, `ErrNotReady`) and exit codes; `incusx/fake` for tests. Integration test (create → ready → exec → files → hot-add virtiofs → list → delete) passes on the real daemon. VMs name the NIC themselves (`enp5s0`), so IPs are found by eth0's MAC.
+- [ ] Find out why the guest agent takes ~2 min to answer on `m0-derived/test` (M0 measured 3 s for create + start). Likely cloud-init or wait-online with no DNS; fix in `sandy-base`.
 - [ ] Commands: `build`, `up`, `shell`, `run`, `logs`, `down`, `ls`.
 - [ ] Interactive exec: raw mode, PTY, `window-resize` on the control websocket.
 - [ ] Secrets from env/keyring into exec `Environment` only.
 - [ ] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain), cloud-init.
 - [ ] `build <image>` for a single layer from a remote base: build VM, `cloud-init status --wait` (fail on error/degraded), disable cloud-init, publish as `<image>/<date>`, move the plain alias.
 - [ ] `assets/images/base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013).
-- [ ] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
+- [x] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
 - [ ] Harness `env` (non-secret) applied on exec; `sandy run <name> [harness]` picks any installed harness.
 - [ ] Proxy lifecycle via `docker compose -p sandy` (up/ps/restart).
 - [ ] Unit tests: rendered assets as golden files, command logic against the fake.
@@ -67,7 +68,7 @@ Exit: `sandy up` → `run` → `down` works with smokescreen replacing squid; ch
 
 ### M2: config and safety
 
-- [ ] Global + per-sandbox YAML, strict decoding, validation (IP inside CIDR and unique, mounts exist, no config inside a mount source).
+- [x] Global + per-sandbox YAML, strict decoding, validation (IP inside CIDR and unique, mounts exist, no config inside a mount source). Done early, in M1; not yet checked: that a sandbox's harness is installed in its image (images don't declare their harnesses yet).
 - [ ] Static IP per sandbox via `ipv4.address` on the NIC (not cloud-init).
 - [ ] Multiple mounts with `rw` / `ro` modes.
 - [ ] `doctor` (read-only checks) and `setup` (idempotent root steps).

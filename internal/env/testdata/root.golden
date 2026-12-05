@@ -1,0 +1,7 @@
+HOME=/root
+LANG=C.UTF-8
+LOGNAME=root
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+SHELL=/bin/bash
+TERM=xterm-256color
+USER=root
