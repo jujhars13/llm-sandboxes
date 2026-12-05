@@ -35,6 +35,8 @@ type Server struct {
 	Err map[string]error
 	// Calls records method names in call order.
 	Calls []string
+	// RootPool is the default profile's root disk pool ("" = no root disk).
+	RootPool string
 }
 
 // New returns an empty fake server.
@@ -44,6 +46,7 @@ func New() *Server {
 		etags:     map[string]int{},
 		files:     map[string][]byte{},
 		Err:       map[string]error{},
+		RootPool:  "default",
 	}
 }
 
@@ -324,6 +327,23 @@ func (s *Server) CreateInstanceFile(name, path string, args incus.InstanceFileAr
 	}
 	s.files[name+":"+path] = b
 	return nil
+}
+
+// GetProfile implements incusx.API: only "default", with a root disk on RootPool.
+func (s *Server) GetProfile(name string) (*api.Profile, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.call("GetProfile"); err != nil {
+		return nil, "", err
+	}
+	if name != "default" {
+		return nil, "", api.StatusErrorf(http.StatusNotFound, "Profile %q not found", name)
+	}
+	p := &api.Profile{Name: "default", ProfilePut: api.ProfilePut{Devices: map[string]map[string]string{}}}
+	if s.RootPool != "" {
+		p.Devices["root"] = map[string]string{"type": "disk", "path": "/", "pool": s.RootPool}
+	}
+	return p, "1", nil
 }
 
 // Op is a fake operation. Wait returns Err; if Block is non-nil, Wait first

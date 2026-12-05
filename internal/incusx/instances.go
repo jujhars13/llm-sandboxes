@@ -2,6 +2,7 @@ package incusx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -97,6 +98,20 @@ func (c *Client) Delete(ctx context.Context, name string) error {
 	}
 	op, err := c.api.DeleteInstance(name)
 	return wait(ctx, "delete "+name, op, err)
+}
+
+// RootPool returns the storage pool of the default profile's root disk, so
+// a sandbox can override the root device (to set its size) on the same pool.
+func (c *Client) RootPool(_ context.Context) (string, error) {
+	p, _, err := c.api.GetProfile("default")
+	if err != nil {
+		return "", wrap("get default profile", err)
+	}
+	pool := p.Devices["root"]["pool"]
+	if pool == "" {
+		return "", errors.New("the default profile has no root disk with a pool (run `incus admin init`)")
+	}
+	return pool, nil
 }
 
 // Get returns one instance's raw definition.

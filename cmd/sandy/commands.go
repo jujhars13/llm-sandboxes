@@ -1,0 +1,189 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/alecthomas/kong"
+
+	"github.com/jujhars13/llm-sandboxes/internal/config"
+	"github.com/jujhars13/llm-sandboxes/internal/incusx"
+	"github.com/jujhars13/llm-sandboxes/internal/sandbox"
+	"github.com/jujhars13/llm-sandboxes/internal/secrets"
+	"github.com/jujhars13/llm-sandboxes/internal/term"
+)
+
+// manager loads the config, connects to Incus and returns a Manager.
+// Config warnings go to stderr.
+func (g *Globals) manager(stderr io.Writer) (*sandbox.Manager, error) {
+	dir := g.Config
+	if dir == "" {
+		d, err := config.DefaultDir()
+		if err != nil {
+			return nil, err
+		}
+		dir = d
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	cfg, warnings, err := config.Load(dir)
+	for _, w := range warnings {
+		_, _ = fmt.Fprintln(stderr, "warning:", w)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("config %s: %w", dir, err)
+	}
+	c, err := incusx.Connect()
+	if err != nil {
+		return nil, err
+	}
+	return &sandbox.Manager{
+		Incus:    c,
+		Config:   cfg,
+		Home:     home,
+		Secrets:  secrets.Resolver{Sources: cfg.Global.Secrets, Home: home},
+		StateDir: sandbox.DefaultStateDir(home),
+		Log:      stderr,
+	}, nil
+}
+
+// UpCmd creates and starts a sandbox.
+type UpCmd struct {
+	Name string `arg:"" help:"Sandbox name (sandboxes/<name>.yaml)."`
+}
+
+// Run implements up.
+func (c UpCmd) Run(g *Globals, k *kong.Context) error {
+	m, err := g.manager(k.Stderr)
+	if err != nil {
+		return err
+	}
+	return m.Up(context.Background(), c.Name)
+}
+
+// ShellCmd opens a login shell as the agent.
+type ShellCmd struct {
+	Name      string `arg:"" help:"Sandbox name."`
+	NoSecrets bool   `help:"Don't put the harness's secrets in the shell's environment."`
+}
+
+// Run implements shell.
+func (c ShellCmd) Run(g *Globals, k *kong.Context) error {
+	return execIn(g, k, c.Name, sandbox.ExecOptions{Command: []string{"bash", "-l"}, NoSecrets: c.NoSecrets})
+}
+
+// RunCmd runs a harness.
+type RunCmd struct {
+	Name    string   `arg:"" help:"Sandbox name."`
+	Harness string   `arg:"" optional:"" help:"Harness from config.yaml (default: the sandbox's own)."`
+	Args    []string `arg:"" optional:"" passthrough:"" help:"Arguments for the harness, after --."`
+}
+
+// Run implements run.
+func (c RunCmd) Run(g *Globals, k *kong.Context) error {
+	harness, args := c.split()
+	return execIn(g, k, c.Name, sandbox.ExecOptions{Harness: harness, Args: args})
+}
+
+// split returns the harness and its arguments. Kong drops the "--" when no
+// harness is given, so `run p -- --resume` arrives as Harness "--resume";
+// harness names never start with "-", so such a value is the first argument.
+// When a harness is given, kong keeps the "--" in Args.
+func (c RunCmd) split() (string, []string) {
+	harness, args := c.Harness, c.Args
+	if strings.HasPrefix(harness, "-") {
+		return "", append([]string{harness}, args...)
+	}
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
+	return harness, args
+}
+
+// execIn runs an agent exec on the host terminal: raw mode, a PTY and live
+// resizes when stdin and stdout are terminals, plain pipes otherwise.
+func execIn(g *Globals, k *kong.Context, name string, o sandbox.ExecOptions) error {
+	m, err := g.manager(k.Stderr)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	o.Term = os.Getenv("TERM")
+	o.Stdin, o.Stdout, o.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if term.IsTerminal(os.Stdin) && term.IsTerminal(os.Stdout) {
+		restore, err := term.MakeRaw(os.Stdin)
+		if err != nil {
+			return err
+		}
+		defer restore()
+		o.Interactive = true
+		o.Size = term.Size(os.Stdout)
+		o.Resize = term.WatchResize(ctx, os.Stdout)
+	}
+
+	code, err := m.Exec(ctx, name, o)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return exitError(code)
+	}
+	return nil
+}
+
+// DownCmd collects logs and deletes a sandbox.
+type DownCmd struct {
+	Name  string `arg:"" help:"Sandbox name."`
+	Force bool   `help:"Delete even if log collection fails."`
+}
+
+// Run implements down.
+func (c DownCmd) Run(g *Globals, k *kong.Context) error {
+	m, err := g.manager(k.Stderr)
+	if err != nil {
+		return err
+	}
+	dir, err := m.Down(context.Background(), c.Name, c.Force)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(k.Stdout, "down: %s  logs -> %s\n", c.Name, dir)
+	return err
+}
+
+// LsCmd lists sandboxes.
+type LsCmd struct{}
+
+// Run implements ls.
+func (LsCmd) Run(g *Globals, k *kong.Context) error {
+	m, err := g.manager(k.Stderr)
+	if err != nil {
+		return err
+	}
+	rows, err := m.List(context.Background())
+	if err != nil {
+		return err
+	}
+	return printRows(k.Stdout, rows)
+}
+
+func printRows(w io.Writer, rows []sandbox.Row) error {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "NAME\tSTATUS\tIP\tIMAGE")
+	for _, r := range rows {
+		img := r.Image
+		if !r.Defined {
+			img = "(no sandbox file)"
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", r.Name, r.Status, r.IP, img)
+	}
+	return tw.Flush()
+}
