@@ -37,7 +37,7 @@ type CLI struct {
 	Shell  ShellCmd `cmd:"" help:"Open a login shell as the agent user."`
 	Run    RunCmd   `cmd:"" help:"Run the sandbox's harness (or another one)."`
 	Logs   StubCmd  `cmd:"" help:"Show proxy and audit logs."`
-	Down   DownCmd  `cmd:"" help:"Collect logs, then delete the sandbox."`
+	Down   DownCmd  `cmd:"" help:"Collect logs, then delete one or more sandboxes."`
 	Ls     LsCmd    `cmd:"" help:"List sandboxes."`
 	Proxy  ProxyCmd `cmd:"" help:"Manage sandy-proxy, the egress proxy (smokescreen)."`
 	Verify StubCmd  `cmd:"" help:"Run the security checklist inside a sandbox."`

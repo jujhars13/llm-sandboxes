@@ -181,10 +181,10 @@ func execIn(g *Globals, k *kong.Context, name string, required bool, o sandbox.E
 	return nil
 }
 
-// DownCmd collects logs and deletes a sandbox.
+// DownCmd collects logs and deletes sandboxes.
 type DownCmd struct {
-	Name  string `arg:"" help:"Sandbox name."`
-	Force bool   `help:"Delete even if log collection fails."`
+	Names []string `arg:"" name:"name" help:"Sandbox names (e.g. sandy down $(sandy ls -q))."`
+	Force bool     `help:"Delete even if log collection fails."`
 }
 
 // Run implements down.
@@ -193,19 +193,31 @@ func (c DownCmd) Run(g *Globals, k *kong.Context) error {
 	if err != nil {
 		return err
 	}
-	dir, err := m.Down(context.Background(), c.Name, c.Force)
-	if err != nil {
-		return err
+	// Like docker rm: go through every name, report each failure, and fail
+	// overall if any did.
+	var failed []string
+	for _, name := range c.Names {
+		dir, err := m.Down(context.Background(), name, c.Force)
+		if err != nil {
+			_, _ = fmt.Fprintf(k.Stderr, "down %s: %v\n", name, err)
+			failed = append(failed, name)
+			continue
+		}
+		_, _ = fmt.Fprintf(k.Stdout, "down: %s  logs -> %s\n", name, dir)
 	}
-	_, err = fmt.Fprintf(k.Stdout, "down: %s  logs -> %s\n", c.Name, dir)
-	return err
+	if len(failed) > 0 {
+		return fmt.Errorf("not deleted: %s", strings.Join(failed, " "))
+	}
+	return nil
 }
 
 // LsCmd lists sandboxes.
-type LsCmd struct{}
+type LsCmd struct {
+	Quiet bool `short:"q" help:"Only print the names of sandboxes that exist, one per line."`
+}
 
 // Run implements ls.
-func (LsCmd) Run(g *Globals, k *kong.Context) error {
+func (c LsCmd) Run(g *Globals, k *kong.Context) error {
 	m, err := g.manager(k.Stderr, configOptional)
 	if err != nil {
 		return err
@@ -214,7 +226,24 @@ func (LsCmd) Run(g *Globals, k *kong.Context) error {
 	if err != nil {
 		return err
 	}
+	if c.Quiet {
+		return printNames(k.Stdout, rows)
+	}
 	return printRows(k.Stdout, rows)
+}
+
+// printNames prints the names of sandboxes that exist as instances, for
+// piping into down or shell. Defined but not created ones are left out.
+func printNames(w io.Writer, rows []sandbox.Row) error {
+	for _, r := range rows {
+		if !r.Managed {
+			continue
+		}
+		if _, err := fmt.Fprintln(w, r.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func printRows(w io.Writer, rows []sandbox.Row) error {

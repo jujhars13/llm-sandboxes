@@ -91,6 +91,35 @@ func TestPrintRows(t *testing.T) {
 	}
 }
 
+func TestPrintNames(t *testing.T) {
+	var out bytes.Buffer
+	err := printNames(&out, []sandbox.Row{
+		{Name: "orphan", Status: "Stopped", Managed: true},
+		{Name: "planned", Status: "not created", Defined: true},
+		{Name: "proj1", Status: "Running", Defined: true, Managed: true},
+	})
+	if err != nil || out.String() != "orphan\nproj1\n" {
+		t.Errorf("got %q, %v", out.String(), err)
+	}
+}
+
+func TestDownAndLsArgs(t *testing.T) {
+	var cli CLI
+	parser, err := newParser(&cli, kong.Exit(func(int) { t.Fatal("unexpected exit") }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parser.Parse([]string{"down", "--force", "a", "b", "c"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(cli.Down.Names, []string{"a", "b", "c"}) || !cli.Down.Force {
+		t.Errorf("down = %+v", cli.Down)
+	}
+	if _, err := parser.Parse([]string{"ls", "-q"}); err != nil || !cli.Ls.Quiet {
+		t.Errorf("ls -q: %+v, %v", cli.Ls, err)
+	}
+}
+
 func TestSetupWritesHostFiles(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
