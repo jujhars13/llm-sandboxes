@@ -40,7 +40,7 @@ func TestVersion(t *testing.T) {
 }
 
 func TestStubsReportNotImplemented(t *testing.T) {
-	ctx, _ := parse(t, "build", "sandy-base")
+	ctx, _ := parse(t, "logs", "proj1")
 	if err := ctx.Run(); !errors.Is(err, errNotImplemented) {
 		t.Fatalf("got %v, want errNotImplemented", err)
 	}

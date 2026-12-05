@@ -17,12 +17,16 @@ type Devices = api.DevicesMap
 
 // Spec describes a VM to create.
 type Spec struct {
-	Name      string
-	Image     string // local image alias, e.g. "sandy-default"
-	Profiles  []string
-	Config    map[string]string // limits.*, user.sandy.*, …; KeyManaged is always set
-	Devices   Devices
-	Ephemeral bool
+	Name  string
+	Image string // image alias, e.g. "sandy-default"
+	// ImageServer and ImageProtocol fetch Image from a remote server
+	// (see ParseImageRef); empty means a local alias.
+	ImageServer   string
+	ImageProtocol string
+	Profiles      []string
+	Config        map[string]string // limits.*, user.sandy.*, …; KeyManaged is always set
+	Devices       Devices
+	Ephemeral     bool
 }
 
 // Instance is the summary sandy needs for ls, logs and down.
@@ -37,7 +41,7 @@ type Instance struct {
 // Running reports whether the instance is running.
 func (i Instance) Running() bool { return i.Status == "Running" }
 
-// Create creates (but doesn't start) a VM from a local image alias.
+// Create creates (but doesn't start) a VM from an image alias.
 func (c *Client) Create(ctx context.Context, s Spec) error {
 	ctx, cancel := withDefault(ctx, CreateTimeout)
 	defer cancel()
@@ -51,7 +55,7 @@ func (c *Client) Create(ctx context.Context, s Spec) error {
 	req := api.InstancesPost{
 		Name:   s.Name,
 		Type:   api.InstanceTypeVM,
-		Source: api.InstanceSource{Type: "image", Alias: s.Image},
+		Source: api.InstanceSource{Type: "image", Alias: s.Image, Server: s.ImageServer, Protocol: s.ImageProtocol},
 		InstancePut: api.InstancePut{
 			Profiles:  s.Profiles,
 			Config:    cfg,

@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build`, image cloud-init and `logs` next.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build` (base + `from:` layers, hardening-checked) done and built for real; `logs` and pinning Actions left.
 
 ## What changes from v1
 
@@ -54,13 +54,13 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [x] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts, typed errors (`ErrNotFound`, `ErrExists`, `ErrNotReady`) and exit codes; `incusx/fake` for tests. Integration test (create → ready → exec → files → hot-add virtiofs → list → delete) passes on the real daemon. VMs name the NIC themselves (`enp5s0`), so IPs are found by eth0's MAC.
 - [ ] Find out why the guest agent sometimes takes ~2 min to answer on `m0-derived/test` (M0 measured 3 s for create + start; a later full up → down took 65 s). Likely cloud-init or wait-online with no DNS; fix in `sandy-base`.
 - [x] Commands `up`, `shell`, `run`, `down`, `ls` (`internal/sandbox`). Instances sandy didn't create are never changed or deleted. `down` collects the guest audit log and refuses to delete if that fails (`--force` overrides); the full bundle is M2. Integration test: up → run → shell (rw mount both ways) → down on the real daemon.
-- [ ] Commands `build` and `logs`.
+- [ ] Command `logs` (`build` is done, see below).
 - [x] Interactive exec: raw mode, PTY, `window-resize` on the control websocket (`internal/term`). Not yet tried by hand in a real terminal.
 - [x] Secrets from a 0600 file or the keyring (`secret-tool`, `service/account`) into exec `Environment` only (`internal/secrets`).
 - [x] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain) and `sandy-nft.service`, rendered from `config.yaml` with golden-file tests. Bridge names are validated as interface names, since they go into the nft table.
 - [ ] Check `sandy.nft` with `sudo nft -c -f` and load it (unprivileged user namespaces are blocked on the dev host, so the unit test skips its syntax check).
-- [ ] `build <image>` for a single layer from a remote base: build VM, `cloud-init status --wait` (fail on error/degraded), disable cloud-init, publish as `<image>/<date>`, move the plain alias.
-- [ ] `assets/images/base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013).
+- [x] `build <image>` (`Manager.Build`): build VM on `build_ip`, `cloud-init status --wait` (fails on error or degraded; status and logs saved under `~/.local/state/sandy/builds/<image>/<ts>/`), disable cloud-init, reset machine-id, publish as `<image>/<YYYYMMDD-HHMM>` with `sandy.*` properties (parent fingerprint, cloud-init hash), move the plain alias. `from:` layers work if the parent is already built (re-armed with a drop-in so cloud-init can't create the default `ubuntu` user). Every layer must pass a hardening check (no `ubuntu` user, sudo, sudo-rs or sshd; agent uid 1000 and unprivileged; root locked) before it is published. Build VMs use the smallest configured disk, since an image's root size is a floor for every sandbox made from it. `--keep-failed` keeps the VM to debug. Built and checked on the dev host: base + default layers, then a sandbox from them.
+- [x] `base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013), in `examples/config/images/`. Fixed from real builds: integer `uid`, `SUDO_FORCE_REMOVE=yes` for the purge, hardening in one `sh -e` step (cloud-init only reports a failing *last* runcmd), `motd-news` off. Embedding them for a `sandy init` is a later convenience.
 - [x] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
 - [x] Harness `env` (non-secret) applied on exec; `sandy run <name> [harness] [-- args]` picks any configured harness.
 - [x] Proxy lifecycle via `docker compose -p sandy` (`internal/proxy`): `sandy proxy up|status|restart`, and `sandy up` starts it first. Rendered files live in `~/.local/state/sandy/proxy`; an ACL change restarts the container (no reload in smokescreen). Mounts may not contain the state dir. Integration test: a real VM reaches an allowlisted host through the proxy; other hosts, the metadata IP and direct egress fail.

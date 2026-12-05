@@ -19,5 +19,6 @@ Short records of the significant design decisions in this project, in the format
 | [0013](0013-claude-code-and-pi-installed-by-default.md) | Claude Code and pi installed by default | Accepted |
 | [0014](0014-environment-injection-per-exec.md) | Environment injection per exec | Accepted |
 | [0015](0015-git-tag-is-the-version.md) | The git tag is the version | Accepted |
+| [0016](0016-interactive-access-through-sandy-shell.md) | Interactive access through `sandy shell`, no SSH | Proposed |
 
 New ADRs: copy [template.md](template.md), take the next number, and add a row here. Don't edit an accepted ADR's decision; supersede it with a new one.

@@ -32,7 +32,7 @@ type CLI struct {
 
 	Setup  SetupCmd `cmd:"" help:"Render the nft table and its systemd unit, and print the root commands to install them."`
 	Doctor StubCmd  `cmd:"" help:"Read-only health checks."`
-	Build  StubCmd  `cmd:"" help:"Build and publish a golden image."`
+	Build  BuildCmd `cmd:"" help:"Build an image layer with cloud-init and publish it."`
 	Up     UpCmd    `cmd:"" help:"Create and start a sandbox from its YAML definition."`
 	Shell  ShellCmd `cmd:"" help:"Open a login shell as the agent user."`
 	Run    RunCmd   `cmd:"" help:"Run the sandbox's harness (or another one)."`

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -57,10 +58,14 @@ func (c *Client) Exec(ctx context.Context, name string, s ExecSpec) (int, error)
 
 	done := make(chan struct{})
 	defer close(done)
+	// The client copies stdout and stderr in separate goroutines. Callers
+	// often pass one buffer for both, and concurrent writes (or ReadFrom on
+	// a bytes.Buffer) can corrupt or empty it, so writes are serialised.
+	var mu sync.Mutex
 	args := &incus.InstanceExecArgs{
 		Stdin:    orEmpty(s.Stdin),
-		Stdout:   orDiscard(s.Stdout),
-		Stderr:   orDiscard(s.Stderr),
+		Stdout:   lockedWriter{&mu, orDiscard(s.Stdout)},
+		Stderr:   lockedWriter{&mu, orDiscard(s.Stderr)},
 		DataDone: make(chan bool),
 	}
 	if s.Interactive && s.Resize != nil {
@@ -82,6 +87,19 @@ func (c *Client) Exec(ctx context.Context, name string, s ExecSpec) (int, error)
 		return -1, fmt.Errorf("%s: output: %w", what, args.DataErr)
 	}
 	return exitCode(op.Get().Metadata)
+}
+
+// lockedWriter serialises writes through a shared mutex. It also hides
+// io.ReaderFrom, so io.Copy can't call ReadFrom on the target concurrently.
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // jsonWriter is the part of *websocket.Conn the control loop needs.
