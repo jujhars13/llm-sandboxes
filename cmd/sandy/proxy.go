@@ -26,7 +26,7 @@ type ProxyUpCmd struct{}
 
 // Run implements proxy up.
 func (ProxyUpCmd) Run(g *Globals, k *kong.Context) error {
-	h, err := g.load(k.Stderr)
+	h, err := g.load(k.Stderr, configRequired)
 	if err != nil {
 		return err
 	}
@@ -38,7 +38,7 @@ type ProxyStatusCmd struct{}
 
 // Run implements proxy status.
 func (ProxyStatusCmd) Run(g *Globals, k *kong.Context) error {
-	h, err := g.load(k.Stderr)
+	h, err := g.load(k.Stderr, configRequired)
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ type ProxyRestartCmd struct{}
 
 // Run implements proxy restart.
 func (ProxyRestartCmd) Run(g *Globals, k *kong.Context) error {
-	h, err := g.load(k.Stderr)
+	h, err := g.load(k.Stderr, configRequired)
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ type SetupCmd struct{}
 
 // Run implements setup.
 func (SetupCmd) Run(g *Globals, k *kong.Context) error {
-	h, err := g.load(k.Stderr)
+	h, err := g.load(k.Stderr, configRequired)
 	if err != nil {
 		return err
 	}

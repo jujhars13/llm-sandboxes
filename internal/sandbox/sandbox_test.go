@@ -142,7 +142,7 @@ func TestSpec(t *testing.T) {
 	}
 	wantCfg := map[string]string{
 		"limits.cpu": "4", "limits.memory": "8GiB",
-		incusx.KeyIP: "10.88.0.21", incusx.KeyFile: s.File,
+		incusx.KeyIP: "10.88.0.21", incusx.KeyFile: s.File, incusx.KeyProxy: "10.88.0.1:3128",
 	}
 	if !maps.Equal(spec.Config, wantCfg) {
 		t.Errorf("config = %v, want %v", spec.Config, wantCfg)
@@ -419,5 +419,72 @@ func TestList(t *testing.T) {
 	}
 	if r := rows[0]; r.Name != "orphan" || r.Defined || r.IP != "10.88.0.40" {
 		t.Errorf("orphan row = %+v", r)
+	}
+}
+
+// TestWithoutConfig: ls, shell and down work from Incus alone, for a
+// sandbox whose config is gone; run needs the sandbox file.
+func TestWithoutConfig(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := e.m.Up(ctx, "proj1"); err != nil {
+		t.Fatal(err)
+	}
+	e.m.Config, e.m.Secrets = nil, nil
+
+	rows, err := e.m.List(ctx)
+	if err != nil || len(rows) != 1 || rows[0].Name != "proj1" || rows[0].Defined || rows[0].Status != "Running" {
+		t.Fatalf("ls: %+v, %v", rows, err)
+	}
+
+	var got api.InstanceExecPost
+	e.srv.Exec = func(_ string, req api.InstanceExecPost, _ *incus.InstanceExecArgs) int { got = req; return 0 }
+	if _, err := e.m.Exec(ctx, "proj1", ExecOptions{Command: []string{"bash", "-l"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got.User != AgentUID || got.Cwd != WorkPath || got.Environment["HTTPS_PROXY"] != "http://10.88.0.1:3128" {
+		t.Errorf("shell exec = user %d cwd %q env %v", got.User, got.Cwd, got.Environment)
+	}
+	for k := range got.Environment {
+		if k == "GOFLAGS" || k == "GITHUB_TOKEN" || k == "ANTHROPIC_API_KEY" {
+			t.Errorf("%s set without a sandbox file", k)
+		}
+	}
+
+	if _, err := e.m.Exec(ctx, "proj1", ExecOptions{}); err == nil || !strings.Contains(err.Error(), "no sandbox file") {
+		t.Errorf("run without config: %v", err)
+	}
+	if _, err := e.m.Exec(ctx, "nope", ExecOptions{Command: []string{"bash"}}); err == nil || !strings.Contains(err.Error(), "doesn't exist") {
+		t.Errorf("shell on a missing sandbox: %v", err)
+	}
+
+	e.srv.Exec = nil
+	if _, err := e.m.Down(ctx, "proj1", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.srv.Instance("proj1"); ok {
+		t.Error("down without config left the instance")
+	}
+}
+
+// An instance from before KeyProxy existed: the shell gets no proxy
+// variables (the image's login profile sets them) rather than broken ones.
+func TestShellWithoutConfigOrProxyKey(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := e.m.Incus.Create(ctx, incusx.Spec{Name: "old", Image: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Incus.Start(ctx, "old"); err != nil {
+		t.Fatal(err)
+	}
+	e.m.Config = nil
+	var got api.InstanceExecPost
+	e.srv.Exec = func(_ string, req api.InstanceExecPost, _ *incus.InstanceExecArgs) int { got = req; return 0 }
+	if _, err := e.m.Exec(ctx, "old", ExecOptions{Command: []string{"bash", "-l"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got.Environment["HTTPS_PROXY"]; ok || got.Cwd != "/home/agent" {
+		t.Errorf("env %v cwd %q", got.Environment, got.Cwd)
 	}
 }

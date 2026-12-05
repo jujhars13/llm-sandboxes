@@ -24,6 +24,7 @@ const (
 	KeyStarted = "user.sandy.started" // RFC 3339 time of the last `up`
 	KeyFile    = "user.sandy.file"    // path of the sandbox definition used
 	KeyBuild   = "user.sandy.build"   // on build VMs: the image being built
+	KeyProxy   = "user.sandy.proxy"   // proxy host:port, for execs without the config
 )
 
 // Default timeouts, used when the caller's context has no deadline.

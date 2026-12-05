@@ -107,3 +107,34 @@ func TestSetupWritesHostFiles(t *testing.T) {
 		t.Errorf("output:\n%s", out.String())
 	}
 }
+
+func TestLoadWithoutConfig(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	var buf bytes.Buffer
+
+	// Default config missing: fine for ls/shell/down, an error for the rest.
+	h, err := (&Globals{}).load(&buf, configOptional)
+	if err != nil || h.cfg != nil {
+		t.Errorf("optional: cfg=%v err=%v", h, err)
+	}
+	if _, err := (&Globals{}).load(&buf, configRequired); err == nil || !strings.Contains(err.Error(), "ls, shell and down work without it") {
+		t.Errorf("required: err = %v", err)
+	}
+	// An explicitly named config must exist.
+	if _, err := (&Globals{Config: filepath.Join(home, "nope")}).load(&buf, configOptional); err == nil {
+		t.Error("explicit missing config: want an error")
+	}
+	// A broken config is an error even when optional.
+	dir := filepath.Join(home, ".config", "sandy")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("bogus: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&Globals{}).load(&buf, configOptional); err == nil {
+		t.Error("broken default config: want an error")
+	}
+}
