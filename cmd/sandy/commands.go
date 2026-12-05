@@ -208,3 +208,23 @@ func printRows(w io.Writer, rows []sandbox.Row) error {
 	}
 	return tw.Flush()
 }
+
+// BuildCmd builds one image layer.
+type BuildCmd struct {
+	Image      string `arg:"" help:"Image name from images: in config.yaml (e.g. sandy-base)."`
+	KeepFailed bool   `help:"Keep the build VM if the build fails, to debug it."`
+}
+
+// Run implements build.
+func (c BuildCmd) Run(g *Globals, k *kong.Context) error {
+	m, err := g.manager(k.Stderr)
+	if err != nil {
+		return err
+	}
+	res, err := m.Build(context.Background(), c.Image, sandbox.BuildOptions{KeepFailed: c.KeepFailed})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(k.Stdout, "%s -> %s (%.12s)\nlogs: %s\n", res.Alias, res.Dated, res.Fingerprint, res.LogDir)
+	return err
+}

@@ -423,3 +423,91 @@ func TestInjectedErrorsPropagate(t *testing.T) {
 		t.Errorf("err = %v, want wrapped injected error", err)
 	}
 }
+
+func TestParseImageRef(t *testing.T) {
+	src, err := ParseImageRef("images:ubuntu/26.04/cloud")
+	if err != nil || src.Server != "https://images.linuxcontainers.org" || src.Protocol != "simplestreams" || src.Alias != "ubuntu/26.04/cloud" {
+		t.Errorf("remote: %+v, %v", src, err)
+	}
+	if src.String() != "images:ubuntu/26.04/cloud" {
+		t.Errorf("String() = %q", src.String())
+	}
+	if src, err := ParseImageRef("sandy-base"); err != nil || src.Server != "" || src.String() != "sandy-base" {
+		t.Errorf("local: %+v, %v", src, err)
+	}
+	for _, bad := range []string{"", "nope:x", "images:"} {
+		if _, err := ParseImageRef(bad); err == nil {
+			t.Errorf("%q: want an error", bad)
+		}
+	}
+}
+
+func TestPublishAndAliases(t *testing.T) {
+	c, srv := newTest(t)
+	ctx := context.Background()
+	mustCreate(t, c, "b1", false)
+	mustCreate(t, c, "b2", true)
+
+	fp, err := c.Publish(ctx, "b1", map[string]string{"sandy.image": "sandy-base"}, "sandy-base/20261205-1000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ImageAlias(ctx, "sandy-base"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("plain alias before SetAlias: %v", err)
+	}
+	if err := c.SetAlias(ctx, "sandy-base", fp, "d"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.ImageAlias(ctx, "sandy-base"); err != nil || got != fp {
+		t.Errorf("alias -> %q, %v", got, err)
+	}
+	img, ok := srv.Image("sandy-base/20261205-1000")
+	if !ok || img.Properties["sandy.image"] != "sandy-base" {
+		t.Errorf("dated alias image: %+v", img)
+	}
+
+	// Moving the alias to a second build.
+	fp2, err := c.Publish(ctx, "b1", nil, "sandy-base/20261205-1100")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetAlias(ctx, "sandy-base", fp2, "d"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.ImageAlias(ctx, "sandy-base"); got != fp2 {
+		t.Errorf("alias not moved: %q", got)
+	}
+
+	// A running instance can't be published.
+	if _, err := c.Publish(ctx, "b2", nil); err == nil {
+		t.Error("publishing a running instance: want an error")
+	}
+}
+
+// TestExecSharedOutputBuffer: one buffer for stdout and stderr, written from
+// two goroutines as the real client does. Fails under -race without the lock.
+func TestExecSharedOutputBuffer(t *testing.T) {
+	c, srv := newTest(t)
+	mustCreate(t, c, "vm", true)
+	srv.Exec = func(_ string, _ api.InstanceExecPost, args *incus.InstanceExecArgs) int {
+		done := make(chan struct{})
+		go func() {
+			for range 100 {
+				_, _ = io.Copy(args.Stderr, strings.NewReader("e"))
+			}
+			close(done)
+		}()
+		for range 100 {
+			_, _ = io.Copy(args.Stdout, strings.NewReader("o"))
+		}
+		<-done
+		return 0
+	}
+	var b bytes.Buffer
+	if _, err := c.Exec(context.Background(), "vm", ExecSpec{Command: []string{"x"}, Stdout: &b, Stderr: &b}); err != nil {
+		t.Fatal(err)
+	}
+	if b.Len() != 200 {
+		t.Errorf("got %d bytes, want 200", b.Len())
+	}
+}

@@ -28,6 +28,8 @@ type Server struct {
 	instances map[string]*api.InstanceFull
 	etags     map[string]int
 	files     map[string][]byte // "instance:/path"
+	images    map[string]*api.Image
+	aliases   map[string]*api.ImageAliasesEntry
 
 	// Exec handles exec calls. Default: exit 0, no output.
 	Exec ExecFunc
@@ -45,6 +47,8 @@ func New() *Server {
 		instances: map[string]*api.InstanceFull{},
 		etags:     map[string]int{},
 		files:     map[string][]byte{},
+		images:    map[string]*api.Image{},
+		aliases:   map[string]*api.ImageAliasesEntry{},
 		Err:       map[string]error{},
 		RootPool:  "default",
 	}
@@ -185,7 +189,19 @@ func (s *Server) CreateInstance(req api.InstancesPost) (incus.Operation, error) 
 	if inst.Config == nil {
 		inst.Config = map[string]string{}
 	}
-	inst.Config["volatile.base_image"] = "fake-" + req.Source.Alias
+	// Local aliases are only checked once the fake has images, so tests that
+	// don't care about images can create from any alias.
+	base := "fake-" + req.Source.Alias
+	if req.Source.Server == "" {
+		a, ok := s.aliases[req.Source.Alias]
+		if !ok && len(s.aliases) > 0 {
+			return nil, api.StatusErrorf(http.StatusNotFound, "Image alias %q not found", req.Source.Alias)
+		}
+		if ok {
+			base = a.Target
+		}
+	}
+	inst.Config["volatile.base_image"] = base
 	if _, ok := req.Devices["eth0"]; ok {
 		inst.Config["volatile.eth0.hwaddr"] = fmt.Sprintf("10:66:6a:00:00:%02x", len(s.instances)+1)
 	}
@@ -406,4 +422,106 @@ func (o *Op) WaitContext(ctx context.Context) error {
 		}
 	}
 	return o.Err
+}
+
+// Image returns the image an alias points at.
+func (s *Server) Image(alias string) (api.Image, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.aliases[alias]
+	if !ok {
+		return api.Image{}, false
+	}
+	img, ok := s.images[a.Target]
+	if !ok {
+		return api.Image{}, false
+	}
+	return *img, true
+}
+
+// AddImage adds a local image with an alias, as if built earlier.
+func (s *Server) AddImage(alias, fingerprint string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.images[fingerprint] = &api.Image{Fingerprint: fingerprint}
+	s.aliases[alias] = &api.ImageAliasesEntry{Name: alias, ImageAliasesEntryPut: api.ImageAliasesEntryPut{Target: fingerprint}}
+}
+
+// CreateImage implements incusx.API: publishes a stopped instance.
+func (s *Server) CreateImage(req api.ImagesPost, _ *incus.ImageCreateArgs) (incus.Operation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.call("CreateImage"); err != nil {
+		return nil, err
+	}
+	if req.Source == nil || req.Source.Type != "instance" {
+		return nil, api.StatusErrorf(http.StatusBadRequest, "only instance sources are faked")
+	}
+	inst, err := s.get(req.Source.Name)
+	if err != nil {
+		return nil, err
+	}
+	if inst.StatusCode != api.Stopped {
+		return nil, api.StatusErrorf(http.StatusBadRequest, "Instance %q is running", inst.Name)
+	}
+	fp := fmt.Sprintf("%064x", len(s.images)+1)
+	s.images[fp] = &api.Image{Fingerprint: fp, ImagePut: api.ImagePut{Properties: maps.Clone(req.Properties)}}
+	for _, a := range req.Aliases {
+		if _, ok := s.aliases[a.Name]; ok {
+			return nil, api.StatusErrorf(http.StatusConflict, "Alias %q already exists", a.Name)
+		}
+		s.aliases[a.Name] = &api.ImageAliasesEntry{Name: a.Name, ImageAliasesEntryPut: api.ImageAliasesEntryPut{Target: fp}}
+	}
+	return done(map[string]any{"fingerprint": fp}), nil
+}
+
+// GetImageAlias implements incusx.API.
+func (s *Server) GetImageAlias(name string) (*api.ImageAliasesEntry, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.call("GetImageAlias"); err != nil {
+		return nil, "", err
+	}
+	a, ok := s.aliases[name]
+	if !ok {
+		return nil, "", api.StatusErrorf(http.StatusNotFound, "Image alias %q not found", name)
+	}
+	c := *a
+	return &c, "1", nil
+}
+
+// CreateImageAlias implements incusx.API.
+func (s *Server) CreateImageAlias(req api.ImageAliasesPost) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.call("CreateImageAlias"); err != nil {
+		return err
+	}
+	if _, ok := s.aliases[req.Name]; ok {
+		return api.StatusErrorf(http.StatusConflict, "Alias %q already exists", req.Name)
+	}
+	if _, ok := s.images[req.Target]; !ok {
+		return api.StatusErrorf(http.StatusNotFound, "Image %q not found", req.Target)
+	}
+	e := req.ImageAliasesEntry
+	s.aliases[req.Name] = &e
+	return nil
+}
+
+// UpdateImageAlias implements incusx.API.
+func (s *Server) UpdateImageAlias(name string, put api.ImageAliasesEntryPut, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.call("UpdateImageAlias"); err != nil {
+		return err
+	}
+	a, ok := s.aliases[name]
+	if !ok {
+		return api.StatusErrorf(http.StatusNotFound, "Image alias %q not found", name)
+	}
+	if _, ok := s.images[put.Target]; !ok {
+		return api.StatusErrorf(http.StatusNotFound, "Image %q not found", put.Target)
+	}
+	a.ImageAliasesEntryPut = put
+	return nil
 }

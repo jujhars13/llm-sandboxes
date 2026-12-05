@@ -23,6 +23,7 @@ const (
 	KeyIP      = "user.sandy.ip"      // static IPv4 from the sandbox file
 	KeyStarted = "user.sandy.started" // RFC 3339 time of the last `up`
 	KeyFile    = "user.sandy.file"    // path of the sandbox definition used
+	KeyBuild   = "user.sandy.build"   // on build VMs: the image being built
 )
 
 // Default timeouts, used when the caller's context has no deadline.
@@ -52,6 +53,10 @@ type API interface {
 	GetInstanceFile(instanceName string, path string) (io.ReadCloser, *incus.InstanceFileResponse, error)
 	CreateInstanceFile(instanceName string, path string, args incus.InstanceFileArgs) error
 	GetProfile(name string) (*api.Profile, string, error)
+	CreateImage(image api.ImagesPost, args *incus.ImageCreateArgs) (incus.Operation, error)
+	GetImageAlias(name string) (*api.ImageAliasesEntry, string, error)
+	CreateImageAlias(alias api.ImageAliasesPost) error
+	UpdateImageAlias(name string, alias api.ImageAliasesEntryPut, ETag string) error
 }
 
 var _ API = incus.InstanceServer(nil)
@@ -95,6 +100,8 @@ func wait(ctx context.Context, what string, op incus.Operation, err error) error
 	}
 	return nil
 }
+
+func isNotFound(err error) bool { return errors.Is(err, ErrNotFound) }
 
 // wrap maps Incus HTTP status errors onto the package's sentinel errors.
 func wrap(what string, err error) error {

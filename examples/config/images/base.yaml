@@ -4,7 +4,7 @@
 
 users:                        # no "default": no ubuntu user is created
   - name: agent
-    uid: "1000"               # matches the host user so /work files come back owned by you
+    uid: 1000                 # matches the host user so /work files come back owned by you
     shell: /bin/bash
     lock_passwd: true
 
@@ -45,7 +45,15 @@ write_files:
 runcmd:
   - [augenrules, --load]
   - [systemctl, enable, --now, auditd]
-  # Hardening: no sudo, no ssh, no snapd. incus-agent must stay.
-  - [apt-get, purge, -y, sudo, openssh-server, snapd]
-  - [apt-get, autoremove, -y]
-  - [passwd, --lock, root]
+  # Hardening, as one `sh -e` script: cloud-init only notices a runcmd
+  # failure in the last command. sandy also checks the result before
+  # publishing. No sudo (26.04 ships sudo-rs too; sudo's prerm refuses
+  # without SUDO_FORCE_REMOVE), no ssh, no snapd. incus-agent must stay.
+  - - sh
+    - -ec
+    - |
+      SUDO_FORCE_REMOVE=yes apt-get purge -y sudo sudo-rs openssh-server snapd
+      apt-get autoremove -y
+      passwd --lock root
+      # motd-news calls motd.ubuntu.com, which the proxy denies
+      systemctl disable --now motd-news.timer
