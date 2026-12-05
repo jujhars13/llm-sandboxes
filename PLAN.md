@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-02):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1 scaffolding in place.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env and `incusx` done.
 
 ## What changes from v1
 
@@ -51,7 +51,8 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [x] Versioning: tag is the version, `just release`, release workflow checks (ADR 0015).
 - [ ] Add the `v*` tag ruleset in GitHub settings (steps in README → Releasing).
 - [x] Sample configs in `examples/` parse and validate in a unit test (`internal/config`).
-- [ ] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts; fake for tests.
+- [x] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts, typed errors (`ErrNotFound`, `ErrExists`, `ErrNotReady`) and exit codes; `incusx/fake` for tests. Integration test (create → ready → exec → files → hot-add virtiofs → list → delete) passes on the real daemon. VMs name the NIC themselves (`enp5s0`), so IPs are found by eth0's MAC.
+- [ ] Find out why the guest agent takes ~2 min to answer on `m0-derived/test` (M0 measured 3 s for create + start). Likely cloud-init or wait-online with no DNS; fix in `sandy-base`.
 - [ ] Commands: `build`, `up`, `shell`, `run`, `logs`, `down`, `ls`.
 - [ ] Interactive exec: raw mode, PTY, `window-resize` on the control websocket.
 - [ ] Secrets from env/keyring into exec `Environment` only.
