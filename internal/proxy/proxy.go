@@ -35,6 +35,7 @@ type Proxy struct {
 	Global *config.Global
 	Log    io.Writer // progress lines; nil discards
 	Run    Runner    // nil runs the real command
+	Stream Streamer  // for `docker logs`; nil runs the real command
 	// Dial checks the proxy is listening; nil uses net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// ReadyTimeout bounds the wait for the listener after a start.

@@ -59,7 +59,7 @@ func (m *Manager) collectAudit(ctx context.Context, name, path string) error {
 	}
 	var stderr strings.Builder
 	code, err := m.Incus.Exec(ctx, name, incusx.ExecSpec{
-		Command: []string{"ausearch", "-i"},
+		Command: ausearchCmd,
 		Env:     env.Base(true, ""),
 		Stdout:  f,
 		Stderr:  &stderr,
@@ -70,12 +70,22 @@ func (m *Manager) collectAudit(ctx context.Context, name, path string) error {
 	if err != nil {
 		return fmt.Errorf("audit log: %w", err)
 	}
-	// ausearch exits 1 when nothing matched: an empty log, not a failure.
-	if !slices.Contains([]int{0, 1}, code) {
+	// Exit 1 means no matches. sandy's audit rules log every execve, including
+	// this ausearch, so an empty result means collection is broken (e.g.
+	// ausearch reading stdin instead of the logs), not a quiet sandbox.
+	if code == 1 {
+		return errors.New("audit log: ausearch found no events; is auditd running with sandy's rules?")
+	}
+	if code != 0 {
 		return fmt.Errorf("audit log: ausearch exited %d: %s", code, strings.TrimSpace(stderr.String()))
 	}
 	return nil
 }
+
+// ausearchCmd prints the whole guest audit log, interpreted. --input-logs
+// is required: without a terminal on stdin (as over exec), ausearch reads
+// stdin instead of the log files and finds nothing.
+var ausearchCmd = []string{"ausearch", "--interpret", "--input-logs"}
 
 // Row is one line of `sandy ls`.
 type Row struct {

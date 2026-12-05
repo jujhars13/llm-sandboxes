@@ -90,10 +90,10 @@ func TestBuildBaseLayer(t *testing.T) {
 	}
 
 	// Base layers don't re-arm cloud-init; every layer is finalised.
-	if g.ran("cloud-init clean") {
-		t.Error("base layer should not run cloud-init clean")
+	if g.ran("rm -f /etc/cloud/cloud-init.disabled") {
+		t.Error("base layer should not re-arm cloud-init")
 	}
-	if !g.ran("touch /etc/cloud/cloud-init.disabled") || !g.ran("truncate -s 0 /etc/machine-id") {
+	if !g.ran("touch /etc/cloud/cloud-init.disabled") || !g.ran("truncate -s 0 /etc/machine-id") || !g.ran("truncate -s 0 /var/log/audit/audit.log") {
 		t.Errorf("not finalised: %q", g.cmds)
 	}
 

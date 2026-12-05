@@ -36,7 +36,7 @@ type CLI struct {
 	Up     UpCmd    `cmd:"" help:"Create and start a sandbox from its YAML definition."`
 	Shell  ShellCmd `cmd:"" help:"Open a login shell as the agent user."`
 	Run    RunCmd   `cmd:"" help:"Run the sandbox's harness (or another one)."`
-	Logs   StubCmd  `cmd:"" help:"Show proxy and audit logs."`
+	Logs   LogsCmd  `cmd:"" help:"Show a sandbox's proxy decisions, or its audit log."`
 	Down   DownCmd  `cmd:"" help:"Collect logs, then delete one or more sandboxes."`
 	Ls     LsCmd    `cmd:"" help:"List sandboxes."`
 	Proxy  ProxyCmd `cmd:"" help:"Manage sandy-proxy, the egress proxy (smokescreen)."`

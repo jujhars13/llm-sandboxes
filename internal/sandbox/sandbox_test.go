@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -486,5 +487,60 @@ func TestShellWithoutConfigOrProxyKey(t *testing.T) {
 	}
 	if _, ok := got.Environment["HTTPS_PROXY"]; ok || got.Cwd != "/home/agent" {
 		t.Errorf("env %v cwd %q", got.Environment, got.Cwd)
+	}
+}
+
+func TestIPAndAuditLog(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := e.m.Up(ctx, "proj1"); err != nil {
+		t.Fatal(err)
+	}
+	e.m.Config = nil // both work without the config
+	if ip, _, err := e.m.ProxySource(ctx, "proj1"); err != nil || ip != "10.88.0.21" {
+		t.Errorf("ProxySource = %q, %v", ip, err)
+	}
+	if _, _, err := e.m.ProxySource(ctx, "nope"); !errors.Is(err, incusx.ErrNotFound) {
+		t.Errorf("IP of missing sandbox: %v", err)
+	}
+
+	var cmds []string
+	e.srv.Exec = func(_ string, req api.InstanceExecPost, args *incus.InstanceExecArgs) int {
+		cmds = append(cmds, strings.Join(req.Command, " "))
+		if req.User != 0 {
+			t.Errorf("audit read as uid %d, want root", req.User)
+		}
+		_, _ = io.WriteString(args.Stdout, "type=EXECVE ...\n")
+		return 1 // ausearch: no matches is fine
+	}
+	var out bytes.Buffer
+	if err := e.m.AuditLog(ctx, "proj1", &out, false); err != nil || out.String() != "type=EXECVE ...\n" {
+		t.Errorf("audit: %q, %v", out.String(), err)
+	}
+	if err := e.m.AuditLog(ctx, "proj1", &out, true); err == nil {
+		t.Error("tail exiting 1 should be an error")
+	}
+	if len(cmds) != 2 || cmds[0] != "ausearch --interpret --input-logs" || !strings.HasPrefix(cmds[1], "tail -n 50 -F") {
+		t.Errorf("cmds = %q", cmds)
+	}
+}
+
+// An empty audit result means collection is broken (it once was: ausearch
+// read stdin over exec), so down must refuse rather than save an empty log.
+func TestDownRefusesEmptyAudit(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if err := e.m.Up(ctx, "proj1"); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.Exec = func(string, api.InstanceExecPost, *incus.InstanceExecArgs) int { return 1 }
+	if _, err := e.m.Down(ctx, "proj1", false); err == nil || !strings.Contains(err.Error(), "no events") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := e.srv.Instance("proj1"); !ok {
+		t.Fatal("deleted despite an empty audit log")
+	}
+	if _, err := e.m.Down(ctx, "proj1", true); err != nil {
+		t.Fatalf("--force: %v", err)
 	}
 }

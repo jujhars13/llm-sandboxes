@@ -7,8 +7,11 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"text/tabwriter"
+	"time"
 
 	"github.com/alecthomas/kong"
 
@@ -277,4 +280,41 @@ func (c BuildCmd) Run(g *Globals, k *kong.Context) error {
 	}
 	_, err = fmt.Fprintf(k.Stdout, "%s -> %s (%.12s)\nlogs: %s\n", res.Alias, res.Dated, res.Fingerprint, res.LogDir)
 	return err
+}
+
+// LogsCmd shows a sandbox's proxy decisions or guest audit log.
+type LogsCmd struct {
+	Name   string `arg:"" help:"Sandbox name."`
+	Follow bool   `short:"f" help:"Keep printing new lines until interrupted."`
+	Since  string `help:"Proxy log only: start from this age or time (e.g. 10m, 2026-12-05T10:00:00). Default: when the sandbox was created." placeholder:"WHEN"`
+	JSON   bool   `help:"Proxy log only: print smokescreen's JSON lines unchanged."`
+	Audit  bool   `help:"Show the guest audit log (ausearch -i; raw with -f) instead of the proxy log."`
+}
+
+// Run implements logs.
+func (c LogsCmd) Run(g *Globals, k *kong.Context) error {
+	if c.Audit && (c.Since != "" || c.JSON) {
+		return errors.New("--since and --json apply to the proxy log, not --audit")
+	}
+	m, err := g.manager(k.Stderr, configOptional)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if c.Audit {
+		return m.AuditLog(ctx, c.Name, k.Stdout, c.Follow)
+	}
+	ip, created, err := m.ProxySource(ctx, c.Name)
+	if err != nil {
+		return err
+	}
+	// A recreated sandbox reuses its IP, so by default start from when this
+	// one was created rather than show its predecessors' requests.
+	since := c.Since
+	if since == "" && !created.IsZero() {
+		since = created.UTC().Format(time.RFC3339)
+	}
+	p := &proxy.Proxy{Log: k.Stderr}
+	return p.Logs(ctx, k.Stdout, ip, proxy.LogOptions{Follow: c.Follow, Since: since, Raw: c.JSON})
 }
