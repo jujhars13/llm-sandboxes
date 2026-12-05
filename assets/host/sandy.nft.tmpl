@@ -1,0 +1,36 @@
+# Rendered by sandy; installed as /etc/sandy/sandy.nft and loaded by
+# sandy-nft.service (ADR 0003, ADR 0007). Edits here are overwritten.
+# Never include this from /etc/nftables.conf: that file flushes the whole
+# ruleset, including Docker's and Incus's rules.
+
+# Create-then-delete, so loading it again replaces the table.
+table inet sandy
+delete table inet sandy
+
+table inet sandy {
+  # From the sandboxes: DHCP and the proxy only. No DNS, nothing else on the host.
+  chain input {
+    type filter hook input priority filter - 10; policy accept;
+    iifname "{{ .Bridge }}" udp dport 67 accept
+    iifname "{{ .Bridge }}" ip daddr {{ .ProxyIP }} tcp dport {{ .ProxyPort }} accept
+    iifname "{{ .Bridge }}" counter log prefix "sandy-in-drop " drop
+  }
+
+  # No routing to or from the sandboxes at all.
+  chain forward {
+    type filter hook forward priority filter - 10; policy accept;
+    iifname "{{ .Bridge }}" counter log prefix "sandy-fwd-drop " drop
+    oifname "{{ .Bridge }}" counter drop
+  }
+
+  # The proxy runs in the host netns as uid {{ .UID }}: it may answer the
+  # sandboxes and reach the internet, but not the LAN, Tailscale, link-local
+  # or host services (smokescreen's deny_ranges is the first layer).
+  chain output {
+    type filter hook output priority filter - 10; policy accept;
+    meta skuid {{ .UID }} oifname "{{ .Bridge }}" accept
+    meta skuid {{ .UID }} oifname "tailscale0" counter log prefix "sandy-proxy-drop " drop
+    meta skuid {{ .UID }} ip daddr { {{ join .DenyV4 ", " }} } counter log prefix "sandy-proxy-drop " drop
+    meta skuid {{ .UID }} ip6 daddr { {{ join .DenyV6 ", " }} } counter log prefix "sandy-proxy-drop " drop
+  }
+}

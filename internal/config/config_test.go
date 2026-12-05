@@ -68,6 +68,8 @@ func TestGlobalRejects(t *testing.T) {
 		name, old, new, want string
 	}{
 		{"unknown key", "images_keep: 3", "images_keep: 3\nimage_keep: 4", "field image_keep not found"},
+		{"bridge injection", "bridge: sandybr0", `bridge: 'x" accept #'`, "not a valid interface name"},
+		{"bridge too long", "bridge: sandybr0", "bridge: sandybr0123456789", "not a valid interface name"},
 		{"cidr host bits", "cidr: 10.88.0.0/24", "cidr: 10.88.0.5/24", "host bits"},
 		{"proxy outside cidr", "proxy: 10.88.0.1:3128", "proxy: 10.99.0.1:3128", "not a host address"},
 		{"proxy no port", "proxy: 10.88.0.1:3128", "proxy: 10.88.0.1", "line 7: \"10.88.0.1\" is not an ip:port"},
@@ -219,6 +221,7 @@ func TestCheckFS(t *testing.T) {
 	}
 	mk("code/x/.git")
 	mk("data")
+	mk(".local/state/sandy/proxy")
 
 	cfgDir := writeConfig(t, nil)
 	c, _, err := Load(cfgDir)
@@ -261,10 +264,11 @@ func TestCheckFS(t *testing.T) {
 		{"whole home", Mount{Source: "~", Path: "/work", Mode: ModeRO}, "whole root or home"},
 		{"config inside", Mount{Source: cfgDir, Path: "/work", Mode: ModeRO}, "contains sandy's config"},
 		{"config via symlink", Mount{Source: "~/sneaky", Path: "/work", Mode: ModeRO}, "contains sandy's config"},
+		{"state dir inside", Mount{Source: "~/.local", Path: "/work", Mode: ModeRW}, "contains sandy's config or state"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := c.CheckFS(sb(tt.m), home)
+			err := c.CheckFS(sb(tt.m), home, filepath.Join(home, ".local/state/sandy"))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("err = %v\nwant containing %q", err, tt.want)
 			}

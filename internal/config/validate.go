@@ -18,6 +18,8 @@ var (
 	nameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,61}[a-z0-9]$|^[a-z]$`)
 	// Allowlist entries: a hostname, optionally with a leading "*.".
 	hostRE = regexp.MustCompile(`^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$`)
+	// Linux interface names (it is rendered into the nft table).
+	ifnameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$`)
 )
 
 // Guest paths a mount may not cover: mounting over them would break or
@@ -45,8 +47,11 @@ func (g *Global) Validate() error {
 	l := &errorList{prefix: "config.yaml: "}
 	n := g.Network
 
-	if n.Bridge == "" {
+	switch {
+	case n.Bridge == "":
 		l.addf("network.bridge is required")
+	case !ifnameRE.MatchString(n.Bridge):
+		l.addf("network.bridge %q is not a valid interface name (up to 15 of a-z A-Z 0-9 _ . -)", n.Bridge)
 	}
 	switch {
 	case !n.CIDR.IsValid():

@@ -39,9 +39,15 @@ type SecretResolver interface {
 	Resolve(ctx context.Context, names []string) (map[string]string, error)
 }
 
+// ProxyStarter makes sure the egress proxy is running (see internal/proxy).
+type ProxyStarter interface {
+	Up(ctx context.Context) error
+}
+
 // Manager runs sandbox lifecycles against one Incus server and one config.
 type Manager struct {
 	Incus    *incusx.Client
+	Proxy    ProxyStarter // nil: don't manage the proxy (tests)
 	Config   *config.Config
 	Home     string         // host home, for ~ in mount sources
 	Secrets  SecretResolver // nil: no secrets available
@@ -154,8 +160,15 @@ func (m *Manager) Up(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := m.Config.CheckFS(s, m.Home); err != nil {
+	if err := m.Config.CheckFS(s, m.Home, m.StateDir); err != nil {
 		return err
+	}
+	// Without the proxy the sandbox has no egress at all; start it first so
+	// a broken proxy fails here, not halfway through a harness install.
+	if m.Proxy != nil {
+		if err := m.Proxy.Up(ctx); err != nil {
+			return fmt.Errorf("proxy: %w", err)
+		}
 	}
 
 	status, err := m.managed(ctx, name)

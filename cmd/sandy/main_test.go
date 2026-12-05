@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -86,5 +88,22 @@ func TestPrintRows(t *testing.T) {
 		"proj1   Running  10.88.0.21  sandy-default\n"
 	if out.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", out.String(), want)
+	}
+}
+
+func TestSetupWritesHostFiles(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	ctx, out := parse(t, "--config", "../../examples/config", "setup")
+	if err := ctx.Run(); err != nil {
+		t.Fatal(err)
+	}
+	nft, err := os.ReadFile(filepath.Join(home, ".local/state/sandy/host/sandy.nft")) //nolint:gosec // test temp dir
+	if err != nil || !strings.Contains(string(nft), `iifname "sandybr0"`) {
+		t.Fatalf("sandy.nft: %v\n%s", err, nft)
+	}
+	if !strings.Contains(out.String(), "sudo systemctl restart sandy-nft") {
+		t.Errorf("output:\n%s", out.String())
 	}
 }

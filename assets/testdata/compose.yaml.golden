@@ -1,0 +1,25 @@
+# Rendered by sandy from config.yaml; edits here are overwritten (ADR 0007).
+name: sandy
+services:
+  sandy-proxy:
+    image: ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8
+    container_name: sandy-proxy
+    network_mode: host                  # traffic hits INPUT, where inet sandy allows it
+    user: "64128:64128"                 # the nft output chain matches this uid
+    command: ["--config-file=/etc/smokescreen/config.yaml"]
+    volumes:
+      - type: bind
+        source: "/home/u/.local/state/sandy/proxy/smokescreen.yaml"
+        target: /etc/smokescreen/config.yaml
+        read_only: true
+      - type: bind
+        source: "/home/u/.local/state/sandy/proxy/acl.yaml"
+        target: /etc/smokescreen/acl.yaml
+        read_only: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 256m
+    restart: always
+    logging: {driver: local, options: {max-size: 50m, max-file: "20"}}

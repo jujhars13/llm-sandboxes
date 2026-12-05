@@ -12,14 +12,21 @@ import (
 
 	"github.com/jujhars13/llm-sandboxes/internal/config"
 	"github.com/jujhars13/llm-sandboxes/internal/incusx"
+	"github.com/jujhars13/llm-sandboxes/internal/proxy"
 	"github.com/jujhars13/llm-sandboxes/internal/sandbox"
 	"github.com/jujhars13/llm-sandboxes/internal/secrets"
 	"github.com/jujhars13/llm-sandboxes/internal/term"
 )
 
-// manager loads the config, connects to Incus and returns a Manager.
-// Config warnings go to stderr.
-func (g *Globals) manager(stderr io.Writer) (*sandbox.Manager, error) {
+// hostEnv is what every command needs: the loaded config and host paths.
+type hostEnv struct {
+	cfg      *config.Config
+	home     string
+	stateDir string
+}
+
+// load reads and validates the config. Warnings go to stderr.
+func (g *Globals) load(stderr io.Writer) (*hostEnv, error) {
 	dir := g.Config
 	if dir == "" {
 		d, err := config.DefaultDir()
@@ -39,16 +46,30 @@ func (g *Globals) manager(stderr io.Writer) (*sandbox.Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config %s: %w", dir, err)
 	}
+	return &hostEnv{cfg: cfg, home: home, stateDir: sandbox.DefaultStateDir(home)}, nil
+}
+
+func (h *hostEnv) proxy(stderr io.Writer) *proxy.Proxy {
+	return &proxy.Proxy{Dir: proxy.DefaultDir(h.stateDir), Global: h.cfg.Global, Log: stderr}
+}
+
+// manager loads the config, connects to Incus and returns a Manager.
+func (g *Globals) manager(stderr io.Writer) (*sandbox.Manager, error) {
+	h, err := g.load(stderr)
+	if err != nil {
+		return nil, err
+	}
 	c, err := incusx.Connect()
 	if err != nil {
 		return nil, err
 	}
 	return &sandbox.Manager{
 		Incus:    c,
-		Config:   cfg,
-		Home:     home,
-		Secrets:  secrets.Resolver{Sources: cfg.Global.Secrets, Home: home},
-		StateDir: sandbox.DefaultStateDir(home),
+		Proxy:    h.proxy(stderr),
+		Config:   h.cfg,
+		Home:     h.home,
+		Secrets:  secrets.Resolver{Sources: h.cfg.Global.Secrets, Home: h.home},
+		StateDir: h.stateDir,
 		Log:      stderr,
 	}, nil
 }
