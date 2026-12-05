@@ -29,6 +29,10 @@ table inet sandy {
   chain output {
     type filter hook output priority filter - 10; policy accept;
     meta skuid 64128 oifname "sandybr0" accept
+    # Replies on connections made *to* the proxy (e.g. the host's own health
+    # check on 10.88.0.1, which loops back over lo). New connections the proxy
+    # starts still meet the drops below at their first packet.
+    meta skuid 64128 ct state established,related accept
     meta skuid 64128 oifname "tailscale0" counter log prefix "sandy-proxy-drop " drop
     meta skuid 64128 ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } counter log prefix "sandy-proxy-drop " drop
     meta skuid 64128 ip6 daddr { ::1/128, fc00::/7, fe80::/10, ff00::/8 } counter log prefix "sandy-proxy-drop " drop

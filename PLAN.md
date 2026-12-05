@@ -62,7 +62,8 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [x] Interactive exec: raw mode, PTY, `window-resize` on the control websocket (`internal/term`). Not yet tried by hand in a real terminal.
 - [x] Secrets from a 0600 file or the keyring (`secret-tool`, `service/account`) into exec `Environment` only (`internal/secrets`).
 - [x] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain) and `sandy-nft.service`, rendered from `config.yaml` with golden-file tests. Bridge names are validated as interface names, since they go into the nft table.
-- [ ] Check `sandy.nft` with `sudo nft -c -f` and load it (unprivileged user namespaces are blocked on the dev host, so the unit test skips its syntax check).
+- [x] `sandy.nft` loaded with `sandy-nft.service` (2026-12-05). From a sandbox, every host port except 3128 (including real listeners: rpcbind, Dropbox) is silently dropped.
+- [ ] Reinstall `sandy.nft` with the fix: the output chain dropped the proxy's replies to the host's own connections (they loop back over lo to 10.88.0.1, inside 10/8), so `sandy proxy up`'s health check timed out. Now `ct state established,related` replies are accepted before the drops.
 - [x] `build <image>` (`Manager.Build`): build VM on `build_ip`, `cloud-init status --wait` (fails on error or degraded; status and logs saved under `~/.local/state/sandy/builds/<image>/<ts>/`), disable cloud-init, reset machine-id, publish as `<image>/<YYYYMMDD-HHMM>` with `sandy.*` properties (parent fingerprint, cloud-init hash), move the plain alias. `from:` layers work if the parent is already built (re-armed with a drop-in so cloud-init can't create the default `ubuntu` user). Every layer must pass a hardening check (no `ubuntu` user, sudo, sudo-rs or sshd; agent uid 1000 and unprivileged; root locked) before it is published. Build VMs use the smallest configured disk, since an image's root size is a floor for every sandbox made from it. `--keep-failed` keeps the VM to debug. Built and checked on the dev host: base + default layers, then a sandbox from them.
 - [x] `base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013), in `examples/config/images/`. Fixed from real builds: integer `uid`, `SUDO_FORCE_REMOVE=yes` for the purge, hardening in one `sh -e` step (cloud-init only reports a failing *last* runcmd), `motd-news` off. Embedding them for a `sandy init` is a later convenience.
 - [x] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
@@ -111,22 +112,22 @@ Exit: `sandy verify` passes on a fresh host after `setup`.
 Everything here becomes a `sandy verify` check by M2.
 
 Network (from inside the VM):
-- [ ] An allowlisted host (`https://api.openai.com`) works through the proxy.
-- [ ] `https://example.com` is denied by the proxy.
-- [ ] `curl --noproxy '*' -m5 https://1.1.1.1` times out (no route).
-- [ ] `getent hosts example.com` and `dig @10.88.0.1 example.com` fail (no DNS).
-- [ ] Via the proxy: the host LAN IP, a Tailscale 100.x IP, `169.254.169.254` and `10.88.0.1:8080` are all denied.
-- [ ] A public name resolving to a private IP is denied.
+- [x] An allowlisted host (`https://api.openai.com`) works through the proxy.
+- [x] `https://example.com` is denied by the proxy.
+- [x] `curl --noproxy '*' -m5 https://1.1.1.1` times out (no route).
+- [x] `getent hosts example.com` and `dig @10.88.0.1 example.com` fail (no DNS). (`dig` isn't in the image; udp/53 to the host is dropped by the input chain.)
+- [x] Via the proxy: the host LAN IP, a Tailscale 100.x IP, `169.254.169.254` and `10.88.0.1:8080` are all denied.
+- [x] A public name resolving to a private IP is denied (`localtest.me` allowlisted for the test → 127.0.0.1/::1, denied as a self connection).
 - [ ] `CONNECT nonexistent-<random>.example.org` produces **no** DNS query on the host (`tcpdump -i any port 53`).
 - [ ] `nft list table inet sandy` drop counters increase, including the output chain after the pivot tests.
 
 Proxy container (host):
-- [ ] `docker inspect -f '{{.HostConfig.NetworkMode}} {{.Config.User}} {{.HostConfig.ReadonlyRootfs}}' sandy-proxy` → `host 64128:64128 true`.
-- [ ] `ss -ltnp | grep 3128` shows 10.88.0.1 only.
+- [x] `docker inspect -f '{{.HostConfig.NetworkMode}} {{.Config.User}} {{.HostConfig.ReadonlyRootfs}}' sandy-proxy` → `host 64128:64128 true`.
+- [x] `ss -ltnp | grep 3128` shows 10.88.0.1 only.
 
 Guest:
-- [ ] `id` shows uid 1000 only; `sudo -l` is refused.
-- [ ] `touch /work/x` appears on the host owned by the user (or fails on `ro`).
+- [x] `id` shows uid 1000 only; `sudo -l` is refused (sudo isn't installed).
+- [x] `touch /work/x` appears on the host owned by the user (or fails on `ro`).
 
 Lifecycle:
 - [ ] After a host reboot the proxy comes up once sandybr0 exists.
@@ -134,8 +135,9 @@ Lifecycle:
 - [ ] `down` produces a non-empty bundle; `proxy.jsonl` contains only that VM's IP.
 
 Secrets and host git:
-- [ ] The API key is absent from `ps -ef` / `/proc/*/cmdline` on the host during a session.
-- [ ] The API key is absent from `incus config show`, the guest disk (`grep -r` over `/etc`, `/home/agent`, `/work`) and the bundle manifest.
+- [x] The API key is absent from `ps -ef` / `/proc/*/cmdline` on the host during a session (canary secret, 2026-12-05).
+- [ ] The API key is absent from `incus config show`, the guest disk (`grep -r` over `/etc`, `/home/agent`, `/work`) and the bundle manifest. Canary check 2026-12-05: absent from `incus config show` and the guest disk; the bundle manifest is M2.
+- [ ] Bundle: scrub known secret values from collected logs (M2). The guest audit log records argv, so a key the agent expands into a command line (`curl -H "x-api-key: $KEY"`) would reach `audit.txt` on the host.
 - [ ] Inside `sandy shell`, `HTTPS_PROXY` is set in a non-login process (`sh -c 'echo $HTTPS_PROXY'`).
 - [ ] A planted `core.fsmonitor` in `/work/.git/config` does **not** execute on the host during `down`.
 
