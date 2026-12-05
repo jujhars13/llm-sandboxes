@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/alecthomas/kong"
+
+	"github.com/jujhars13/llm-sandboxes/internal/sandbox"
 )
 
 func parse(t *testing.T, args ...string) (*kong.Context, *bytes.Buffer) {
@@ -35,8 +38,53 @@ func TestVersion(t *testing.T) {
 }
 
 func TestStubsReportNotImplemented(t *testing.T) {
-	ctx, _ := parse(t, "up", "proj1")
+	ctx, _ := parse(t, "build", "sandy-base")
 	if err := ctx.Run(); !errors.Is(err, errNotImplemented) {
 		t.Fatalf("got %v, want errNotImplemented", err)
+	}
+}
+
+func TestRunArgs(t *testing.T) {
+	var cli CLI
+	parser, err := newParser(&cli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		args    []string
+		harness string
+		rest    []string
+	}{
+		{[]string{"run", "proj1"}, "", nil},
+		{[]string{"run", "proj1", "pi"}, "pi", nil},
+		{[]string{"run", "proj1", "codex", "--", "--model", "x"}, "codex", []string{"--model", "x"}},
+		{[]string{"run", "proj1", "--", "--resume"}, "", []string{"--resume"}},
+	}
+	for _, c := range cases {
+		cli = CLI{}
+		if _, err := parser.Parse(c.args); err != nil {
+			t.Fatalf("%v: %v", c.args, err)
+		}
+		harness, rest := cli.Run.split()
+		if cli.Run.Name != "proj1" || harness != c.harness || !slices.Equal(rest, c.rest) {
+			t.Errorf("%v: got harness %q args %q", c.args, harness, rest)
+		}
+	}
+}
+
+func TestPrintRows(t *testing.T) {
+	var out bytes.Buffer
+	err := printRows(&out, []sandbox.Row{
+		{Name: "orphan", Status: "Stopped", IP: "10.88.0.40", Managed: true},
+		{Name: "proj1", Status: "Running", IP: "10.88.0.21", Image: "sandy-default", Defined: true, Managed: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "NAME    STATUS   IP          IMAGE\n" +
+		"orphan  Stopped  10.88.0.40  (no sandbox file)\n" +
+		"proj1   Running  10.88.0.21  sandy-default\n"
+	if out.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", out.String(), want)
 	}
 }

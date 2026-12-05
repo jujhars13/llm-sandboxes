@@ -51,6 +51,7 @@ type API interface {
 	ExecInstance(instanceName string, exec api.InstanceExecPost, args *incus.InstanceExecArgs) (incus.Operation, error)
 	GetInstanceFile(instanceName string, path string) (io.ReadCloser, *incus.InstanceFileResponse, error)
 	CreateInstanceFile(instanceName string, path string, args incus.InstanceFileArgs) error
+	GetProfile(name string) (*api.Profile, string, error)
 }
 
 var _ API = incus.InstanceServer(nil)

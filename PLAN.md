@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env and `incusx` done.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy lifecycle, assets and `build` next.
 
 ## What changes from v1
 
@@ -52,15 +52,16 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [ ] Add the `v*` tag ruleset in GitHub settings (steps in README → Releasing).
 - [x] Sample configs in `examples/` parse and validate in a unit test (`internal/config`).
 - [x] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts, typed errors (`ErrNotFound`, `ErrExists`, `ErrNotReady`) and exit codes; `incusx/fake` for tests. Integration test (create → ready → exec → files → hot-add virtiofs → list → delete) passes on the real daemon. VMs name the NIC themselves (`enp5s0`), so IPs are found by eth0's MAC.
-- [ ] Find out why the guest agent takes ~2 min to answer on `m0-derived/test` (M0 measured 3 s for create + start). Likely cloud-init or wait-online with no DNS; fix in `sandy-base`.
-- [ ] Commands: `build`, `up`, `shell`, `run`, `logs`, `down`, `ls`.
-- [ ] Interactive exec: raw mode, PTY, `window-resize` on the control websocket.
-- [ ] Secrets from env/keyring into exec `Environment` only.
+- [ ] Find out why the guest agent sometimes takes ~2 min to answer on `m0-derived/test` (M0 measured 3 s for create + start; a later full up → down took 65 s). Likely cloud-init or wait-online with no DNS; fix in `sandy-base`.
+- [x] Commands `up`, `shell`, `run`, `down`, `ls` (`internal/sandbox`). Instances sandy didn't create are never changed or deleted. `down` collects the guest audit log and refuses to delete if that fails (`--force` overrides); the full bundle is M2. Integration test: up → run → shell (rw mount both ways) → down on the real daemon.
+- [ ] Commands `build` and `logs`.
+- [x] Interactive exec: raw mode, PTY, `window-resize` on the control websocket (`internal/term`). Not yet tried by hand in a real terminal.
+- [x] Secrets from a 0600 file or the keyring (`secret-tool`, `service/account`) into exec `Environment` only (`internal/secrets`).
 - [ ] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain), cloud-init.
 - [ ] `build <image>` for a single layer from a remote base: build VM, `cloud-init status --wait` (fail on error/degraded), disable cloud-init, publish as `<image>/<date>`, move the plain alias.
 - [ ] `assets/images/base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013).
 - [x] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
-- [ ] Harness `env` (non-secret) applied on exec; `sandy run <name> [harness]` picks any installed harness.
+- [x] Harness `env` (non-secret) applied on exec; `sandy run <name> [harness] [-- args]` picks any configured harness.
 - [ ] Proxy lifecycle via `docker compose -p sandy` (up/ps/restart).
 - [ ] Unit tests: rendered assets as golden files, command logic against the fake.
 
