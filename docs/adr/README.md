@@ -18,5 +18,6 @@ Short records of the significant design decisions in this project, in the format
 | [0012](0012-golden-images-layered-versioned-cloud-init-built.md) | Golden images: layered, versioned, built with cloud-init | Accepted (harness layering superseded by 0013) |
 | [0013](0013-claude-code-and-pi-installed-by-default.md) | Claude Code and pi installed by default | Accepted |
 | [0014](0014-environment-injection-per-exec.md) | Environment injection per exec | Accepted |
+| [0015](0015-git-tag-is-the-version.md) | The git tag is the version | Accepted |
 
 New ADRs: copy [template.md](template.md), take the next number, and add a row here. Don't edit an accepted ADR's decision; supersede it with a new one.

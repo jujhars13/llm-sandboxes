@@ -21,8 +21,25 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - name: Tag is semver and on main
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] \
+            || { echo "::error::$GITHUB_REF_NAME is not a semver tag"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME is not on main"; exit 1; }
       - uses: extractions/setup-just@v3
       - run: just test
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: build --clean --single-target
+      - name: Binary reports the tag's version
+        run: |
+          bin="$(find dist -type f -name sandy | head -n1)"
+          got="$("$bin" version)"
+          want="sandy ${GITHUB_REF_NAME#v} "
+          echo "$got"
+          [[ "$got" == "$want"* ]] || { echo "::error::expected '$want...', got '$got'"; exit 1; }
       - uses: anchore/sbom-action/download-syft@v0
       - uses: goreleaser/goreleaser-action@v6
         with:

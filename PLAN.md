@@ -48,6 +48,8 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [x] `justfile` with `build`, `test`, `test-integration`, `lint` (golangci-lint), `fmt` and `install` recipes. CI and docs call `just` recipes rather than raw `go` commands.
 - [x] GitHub Actions: CI (tidy check, golangci-lint, `just test`, goreleaser snapshot build) and tag-triggered release (linux amd64/arm64 tarballs, checksums, SBOM, build provenance attestation). Dependabot for Go modules and actions.
 - [ ] Pin GitHub Actions to commit SHAs.
+- [x] Versioning: tag is the version, `just release`, release workflow checks (ADR 0015).
+- [ ] Add the `v*` tag ruleset in GitHub settings (steps in README → Releasing).
 - [x] Sample configs in `examples/` parse and validate in a unit test (`internal/config`).
 - [ ] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts; fake for tests.
 - [ ] Commands: `build`, `up`, `shell`, `run`, `logs`, `down`, `ls`.
