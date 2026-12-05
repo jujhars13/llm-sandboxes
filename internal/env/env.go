@@ -172,7 +172,9 @@ func (s Spec) SecretNames() ([]string, error) {
 // from SecretNames to its value; it must hold exactly those names.
 func Build(s Spec, secrets map[string]string) (map[string]string, error) {
 	out := Base(false, s.Term)
-	maps.Copy(out, Proxy(s.ProxyAddr))
+	if s.ProxyAddr != "" { // empty only for a shell without the config (login profile sets it)
+		maps.Copy(out, Proxy(s.ProxyAddr))
+	}
 
 	for _, layer := range []struct {
 		name string

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lxc/incus/v7/shared/api"
+
 	"github.com/jujhars13/llm-sandboxes/internal/config"
 	"github.com/jujhars13/llm-sandboxes/internal/env"
 	"github.com/jujhars13/llm-sandboxes/internal/incusx"
@@ -123,7 +125,7 @@ func (m *Manager) Spec(s *config.Sandbox, rootPool string) (incusx.Spec, error) 
 		devices[name] = dev
 	}
 
-	cfg := map[string]string{incusx.KeyIP: ip}
+	cfg := map[string]string{incusx.KeyIP: ip, incusx.KeyProxy: g.Network.Proxy.String()}
 	if size.CPU > 0 {
 		cfg["limits.cpu"] = strconv.Itoa(size.CPU)
 	}
@@ -142,16 +144,49 @@ func (m *Manager) Spec(s *config.Sandbox, rootPool string) (incusx.Spec, error) 
 	}, nil
 }
 
-// managed returns the instance, ErrNotFound, or ErrNotManaged.
+// managed returns the instance's status, ErrNotFound, or ErrNotManaged.
 func (m *Manager) managed(ctx context.Context, name string) (string, error) {
-	inst, err := m.Incus.Get(ctx, name)
+	inst, err := m.managedInstance(ctx, name)
 	if err != nil {
 		return "", err
 	}
-	if inst.Config[incusx.KeyManaged] != "true" {
-		return "", fmt.Errorf("instance %s %w", name, ErrNotManaged)
-	}
 	return inst.Status, nil
+}
+
+func (m *Manager) managedInstance(ctx context.Context, name string) (*api.Instance, error) {
+	inst, err := m.Incus.Get(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if inst.Config[incusx.KeyManaged] != "true" {
+		return nil, fmt.Errorf("instance %s %w", name, ErrNotManaged)
+	}
+	return inst, nil
+}
+
+// runningInstance is managedInstance plus a friendly error unless it's running.
+func (m *Manager) runningInstance(ctx context.Context, name, hint string) (*api.Instance, error) {
+	inst, err := m.managedInstance(ctx, name)
+	if errors.Is(err, incusx.ErrNotFound) {
+		return nil, fmt.Errorf("sandbox %s doesn't exist%s", name, hint)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if inst.Status != "Running" {
+		return nil, fmt.Errorf("sandbox %s is %s%s", name, strings.ToLower(inst.Status), hint)
+	}
+	return inst, nil
+}
+
+// defined returns the sandbox's definition, if there is a config with a
+// file for it. ls, shell and down work without one, from Incus alone.
+func (m *Manager) defined(name string) (*config.Sandbox, bool) {
+	if m.Config == nil {
+		return nil, false
+	}
+	s, ok := m.Config.Sandboxes[name]
+	return s, ok
 }
 
 // Up creates the sandbox if needed, starts it and waits for the guest agent.
@@ -228,10 +263,17 @@ type ExecOptions struct {
 }
 
 // Exec runs a harness (or Command) as the agent user and returns its exit code.
+//
+// Without a sandbox file (no config, or the file was removed), a Command
+// (sandy shell) still runs, from Incus alone: base and proxy environment
+// only, no harness or sandbox env and no secrets. Harness runs need the file.
 func (m *Manager) Exec(ctx context.Context, name string, o ExecOptions) (int, error) {
-	s, err := m.Config.Sandbox(name)
-	if err != nil {
-		return -1, err
+	s, ok := m.defined(name)
+	if !ok {
+		if len(o.Command) == 0 {
+			return -1, fmt.Errorf("no sandbox file for %s, so no harness to run; `sandy shell %s` works without one", name, name)
+		}
+		return m.execWithoutConfig(ctx, name, o)
 	}
 	hname := o.Harness
 	if hname == "" {
@@ -242,15 +284,8 @@ func (m *Manager) Exec(ctx context.Context, name string, o ExecOptions) (int, er
 		return -1, fmt.Errorf("unknown harness %q", hname)
 	}
 
-	status, err := m.managed(ctx, name)
-	if errors.Is(err, incusx.ErrNotFound) {
-		return -1, fmt.Errorf("sandbox %s doesn't exist; run `sandy up %s` first", name, name)
-	}
-	if err != nil {
+	if _, err := m.runningInstance(ctx, name, fmt.Sprintf("; run `sandy up %s` first", name)); err != nil {
 		return -1, err
-	}
-	if status != "Running" {
-		return -1, fmt.Errorf("sandbox %s is %s; run `sandy up %s` first", name, strings.ToLower(status), name)
 	}
 
 	spec := env.Spec{
@@ -297,6 +332,27 @@ func (m *Manager) Exec(ctx context.Context, name string, o ExecOptions) (int, er
 		Interactive: o.Interactive,
 		Size:        o.Size,
 		Resize:      o.Resize,
+	})
+}
+
+func (m *Manager) execWithoutConfig(ctx context.Context, name string, o ExecOptions) (int, error) {
+	inst, err := m.runningInstance(ctx, name, "")
+	if err != nil {
+		return -1, err
+	}
+	m.logf("no sandbox file for %s: shell without sandbox env or secrets", name)
+	vars, err := env.Build(env.Spec{Term: o.Term, ProxyAddr: inst.Config[incusx.KeyProxy], NoSecrets: true}, nil)
+	if err != nil {
+		return -1, err
+	}
+	cwd := env.AgentHome
+	if _, ok := inst.Devices[DeviceName(WorkPath)]; ok {
+		cwd = WorkPath
+	}
+	return m.Incus.Exec(ctx, name, incusx.ExecSpec{
+		Command: o.Command, Env: vars, User: AgentUID, Group: AgentGID, Cwd: cwd,
+		Stdin: o.Stdin, Stdout: o.Stdout, Stderr: o.Stderr,
+		Interactive: o.Interactive, Size: o.Size, Resize: o.Resize,
 	})
 }
 

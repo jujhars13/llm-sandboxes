@@ -99,7 +99,11 @@ func (m *Manager) List(ctx context.Context) ([]Row, error) {
 		byName[i.Name] = i
 	}
 	var rows []Row
-	for _, name := range m.Config.SandboxNames() {
+	var names []string
+	if m.Config != nil { // without a config, only the instances are listed
+		names = m.Config.SandboxNames()
+	}
+	for _, name := range names {
 		s := m.Config.Sandboxes[name]
 		r := Row{Name: name, Status: "not created", IP: s.IP.String(), Image: m.Config.ImageFor(s), Defined: true}
 		if i, ok := byName[name]; ok {

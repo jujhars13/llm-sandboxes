@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -18,17 +20,27 @@ import (
 	"github.com/jujhars13/llm-sandboxes/internal/term"
 )
 
+// Whether a command needs the config. ls, shell and down work from Incus
+// alone when the default config doesn't exist.
+const (
+	configRequired = true
+	configOptional = false
+)
+
 // hostEnv is what every command needs: the loaded config and host paths.
 type hostEnv struct {
-	cfg      *config.Config
+	cfg      *config.Config // nil: no config (only for configOptional commands)
 	home     string
 	stateDir string
 }
 
-// load reads and validates the config. Warnings go to stderr.
-func (g *Globals) load(stderr io.Writer) (*hostEnv, error) {
+// load reads and validates the config. Warnings go to stderr. If required
+// is false and the default config doesn't exist, cfg is nil; a config named
+// with --config or SANDY_CONFIG must always exist.
+func (g *Globals) load(stderr io.Writer, required bool) (*hostEnv, error) {
 	dir := g.Config
-	if dir == "" {
+	explicit := dir != ""
+	if !explicit {
 		d, err := config.DefaultDir()
 		if err != nil {
 			return nil, err
@@ -43,6 +55,12 @@ func (g *Globals) load(stderr io.Writer) (*hostEnv, error) {
 	for _, w := range warnings {
 		_, _ = fmt.Fprintln(stderr, "warning:", w)
 	}
+	if err != nil && !required && !explicit && errors.Is(err, fs.ErrNotExist) {
+		return &hostEnv{home: home, stateDir: sandbox.DefaultStateDir(home)}, nil
+	}
+	if err != nil && !explicit && errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("no config in %s: this command needs one (start from examples/config, or pass --config DIR); ls, shell and down work without it", dir)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("config %s: %w", dir, err)
 	}
@@ -54,8 +72,8 @@ func (h *hostEnv) proxy(stderr io.Writer) *proxy.Proxy {
 }
 
 // manager loads the config, connects to Incus and returns a Manager.
-func (g *Globals) manager(stderr io.Writer) (*sandbox.Manager, error) {
-	h, err := g.load(stderr)
+func (g *Globals) manager(stderr io.Writer, required bool) (*sandbox.Manager, error) {
+	h, err := g.load(stderr, required)
 	if err != nil {
 		return nil, err
 	}
@@ -63,15 +81,18 @@ func (g *Globals) manager(stderr io.Writer) (*sandbox.Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sandbox.Manager{
+	m := &sandbox.Manager{
 		Incus:    c,
-		Proxy:    h.proxy(stderr),
 		Config:   h.cfg,
 		Home:     h.home,
-		Secrets:  secrets.Resolver{Sources: h.cfg.Global.Secrets, Home: h.home},
 		StateDir: h.stateDir,
 		Log:      stderr,
-	}, nil
+	}
+	if h.cfg != nil {
+		m.Proxy = h.proxy(stderr)
+		m.Secrets = secrets.Resolver{Sources: h.cfg.Global.Secrets, Home: h.home}
+	}
+	return m, nil
 }
 
 // UpCmd creates and starts a sandbox.
@@ -81,7 +102,7 @@ type UpCmd struct {
 
 // Run implements up.
 func (c UpCmd) Run(g *Globals, k *kong.Context) error {
-	m, err := g.manager(k.Stderr)
+	m, err := g.manager(k.Stderr, configRequired)
 	if err != nil {
 		return err
 	}
@@ -96,7 +117,7 @@ type ShellCmd struct {
 
 // Run implements shell.
 func (c ShellCmd) Run(g *Globals, k *kong.Context) error {
-	return execIn(g, k, c.Name, sandbox.ExecOptions{Command: []string{"bash", "-l"}, NoSecrets: c.NoSecrets})
+	return execIn(g, k, c.Name, configOptional, sandbox.ExecOptions{Command: []string{"bash", "-l"}, NoSecrets: c.NoSecrets})
 }
 
 // RunCmd runs a harness.
@@ -109,7 +130,7 @@ type RunCmd struct {
 // Run implements run.
 func (c RunCmd) Run(g *Globals, k *kong.Context) error {
 	harness, args := c.split()
-	return execIn(g, k, c.Name, sandbox.ExecOptions{Harness: harness, Args: args})
+	return execIn(g, k, c.Name, configRequired, sandbox.ExecOptions{Harness: harness, Args: args})
 }
 
 // split returns the harness and its arguments. Kong drops the "--" when no
@@ -129,8 +150,8 @@ func (c RunCmd) split() (string, []string) {
 
 // execIn runs an agent exec on the host terminal: raw mode, a PTY and live
 // resizes when stdin and stdout are terminals, plain pipes otherwise.
-func execIn(g *Globals, k *kong.Context, name string, o sandbox.ExecOptions) error {
-	m, err := g.manager(k.Stderr)
+func execIn(g *Globals, k *kong.Context, name string, required bool, o sandbox.ExecOptions) error {
+	m, err := g.manager(k.Stderr, required)
 	if err != nil {
 		return err
 	}
@@ -160,32 +181,44 @@ func execIn(g *Globals, k *kong.Context, name string, o sandbox.ExecOptions) err
 	return nil
 }
 
-// DownCmd collects logs and deletes a sandbox.
+// DownCmd collects logs and deletes sandboxes.
 type DownCmd struct {
-	Name  string `arg:"" help:"Sandbox name."`
-	Force bool   `help:"Delete even if log collection fails."`
+	Names []string `arg:"" name:"name" help:"Sandbox names (e.g. sandy down $(sandy ls -q))."`
+	Force bool     `help:"Delete even if log collection fails."`
 }
 
 // Run implements down.
 func (c DownCmd) Run(g *Globals, k *kong.Context) error {
-	m, err := g.manager(k.Stderr)
+	m, err := g.manager(k.Stderr, configOptional)
 	if err != nil {
 		return err
 	}
-	dir, err := m.Down(context.Background(), c.Name, c.Force)
-	if err != nil {
-		return err
+	// Like docker rm: go through every name, report each failure, and fail
+	// overall if any did.
+	var failed []string
+	for _, name := range c.Names {
+		dir, err := m.Down(context.Background(), name, c.Force)
+		if err != nil {
+			_, _ = fmt.Fprintf(k.Stderr, "down %s: %v\n", name, err)
+			failed = append(failed, name)
+			continue
+		}
+		_, _ = fmt.Fprintf(k.Stdout, "down: %s  logs -> %s\n", name, dir)
 	}
-	_, err = fmt.Fprintf(k.Stdout, "down: %s  logs -> %s\n", c.Name, dir)
-	return err
+	if len(failed) > 0 {
+		return fmt.Errorf("not deleted: %s", strings.Join(failed, " "))
+	}
+	return nil
 }
 
 // LsCmd lists sandboxes.
-type LsCmd struct{}
+type LsCmd struct {
+	Quiet bool `short:"q" help:"Only print the names of sandboxes that exist, one per line."`
+}
 
 // Run implements ls.
-func (LsCmd) Run(g *Globals, k *kong.Context) error {
-	m, err := g.manager(k.Stderr)
+func (c LsCmd) Run(g *Globals, k *kong.Context) error {
+	m, err := g.manager(k.Stderr, configOptional)
 	if err != nil {
 		return err
 	}
@@ -193,7 +226,24 @@ func (LsCmd) Run(g *Globals, k *kong.Context) error {
 	if err != nil {
 		return err
 	}
+	if c.Quiet {
+		return printNames(k.Stdout, rows)
+	}
 	return printRows(k.Stdout, rows)
+}
+
+// printNames prints the names of sandboxes that exist as instances, for
+// piping into down or shell. Defined but not created ones are left out.
+func printNames(w io.Writer, rows []sandbox.Row) error {
+	for _, r := range rows {
+		if !r.Managed {
+			continue
+		}
+		if _, err := fmt.Fprintln(w, r.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func printRows(w io.Writer, rows []sandbox.Row) error {
@@ -217,7 +267,7 @@ type BuildCmd struct {
 
 // Run implements build.
 func (c BuildCmd) Run(g *Globals, k *kong.Context) error {
-	m, err := g.manager(k.Stderr)
+	m, err := g.manager(k.Stderr, configRequired)
 	if err != nil {
 		return err
 	}
