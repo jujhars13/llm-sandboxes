@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build` (base + `from:` layers, hardening-checked) done and built for real; `logs` and pinning Actions left.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build` (base + `from:` layers, hardening-checked) done and built for real; `logs` done; pinning Actions, the nft check and agent readiness left.
 
 ## What changes from v1
 
@@ -55,7 +55,8 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [ ] Find out why the guest agent sometimes takes ~2 min to answer on `m0-derived/test` (M0 measured 3 s for create + start; a later full up → down took 65 s). Likely cloud-init or wait-online with no DNS; fix in `sandy-base`.
 - [x] Commands `up`, `shell`, `run`, `down`, `ls` (`internal/sandbox`). Instances sandy didn't create are never changed or deleted. `down` collects the guest audit log and refuses to delete if that fails (`--force` overrides); the full bundle is M2. Integration test: up → run → shell (rw mount both ways) → down on the real daemon.
 - [x] `ls`, `shell` and `down` work from Incus alone when the default config doesn't exist (or has no file for that sandbox). `shell` then gets the base and proxy env only (the proxy address is stored on the instance as `user.sandy.proxy`), no sandbox env or secrets. `up`, `run` and `build` still need the config; an explicit `--config` must exist.
-- [ ] Command `logs` (`build` is done, see below).
+- [x] Command `logs`: `sandy logs <name>` shows that sandbox's proxy decisions (picked from the shared smokescreen log by source IP; `-f`, `--since`, `--json`), `--audit` the guest audit log (`ausearch`, raw `tail -F` with `-f`). Works without the config.
+- [x] Audit collection fixed: over exec, `ausearch` read stdin instead of the logs and returned nothing, so `down` had been saving empty `audit.txt` files. Now `--input-logs`, and `down` refuses (without `--force`) if the audit log comes back empty. Images are published with the build's audit log, journal and cloud-init logs cleared.
 - [x] Interactive exec: raw mode, PTY, `window-resize` on the control websocket (`internal/term`). Not yet tried by hand in a real terminal.
 - [x] Secrets from a 0600 file or the keyring (`secret-tool`, `service/account`) into exec `Environment` only (`internal/secrets`).
 - [x] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain) and `sandy-nft.service`, rendered from `config.yaml` with golden-file tests. Bridge names are validated as interface names, since they go into the nft table.

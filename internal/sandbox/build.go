@@ -235,13 +235,19 @@ id -nG agent 2>/dev/null | grep -qwE 'sudo|admin|wheel|adm|lxd|incus' && problem
 exit $fail`
 
 // finaliseScript runs as root before publishing: cloud-init must not run
-// again in sandboxes (it would create the default sudo user), and each
-// sandbox should get its own machine-id.
+// again in sandboxes (it would create the default sudo user), each sandbox
+// should get its own machine-id, and the build's logs (audit, journal,
+// cloud-init) must not end up in every sandbox's audit trail.
 const finaliseScript = `set -e
 touch /etc/cloud/cloud-init.disabled
+cloud-init clean --logs
 apt-get clean
 truncate -s 0 /etc/machine-id
-rm -f /var/lib/dbus/machine-id`
+rm -f /var/lib/dbus/machine-id
+# Each sandbox's audit trail starts empty, without the build's events.
+truncate -s 0 /var/log/audit/audit.log
+rm -f /var/log/audit/audit.log.[0-9]*
+journalctl --rotate >/dev/null 2>&1 && journalctl --vacuum-time=1s >/dev/null 2>&1 || true`
 
 func (m *Manager) buildSpec(name, image string, src incusx.ImageSource, pool, userData string) incusx.Spec {
 	g := m.Config.Global
