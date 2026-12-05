@@ -28,14 +28,16 @@ func (m Mount) SourcePath(home string) string {
 // (the one about to be used): mount sources exist, clone sources are git
 // repositories, and neither the config directory nor the sandbox file is
 // inside a mount source, where the agent could edit them (ADR 0005).
-// It also checks every image's cloud-init file exists.
-func (c *Config) CheckFS(s *Sandbox, home string) error {
+// Extra protected paths (e.g. sandy's state directory, which holds the
+// proxy ACL) get the same containment check. It also checks every image's
+// cloud-init file exists.
+func (c *Config) CheckFS(s *Sandbox, home string, protect ...string) error {
 	var errs []error
 	addf := func(format string, a ...any) {
 		errs = append(errs, fmt.Errorf(s.label()+": "+format, a...))
 	}
 
-	protected := []string{c.Dir}
+	protected := append([]string{c.Dir}, protect...)
 	if s.File != "" {
 		protected = append(protected, s.File)
 	}
@@ -69,7 +71,7 @@ func (c *Config) CheckFS(s *Sandbox, home string) error {
 		}
 		for _, p := range protected {
 			if within(p, resolved) {
-				addf("mounts[%d].source %s contains sandy's config (%s); the agent could change its own sandbox", i, src, p)
+				addf("mounts[%d].source %s contains sandy's config or state (%s); the agent could change its own sandbox", i, src, p)
 			}
 		}
 	}

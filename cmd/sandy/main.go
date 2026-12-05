@@ -30,7 +30,7 @@ type CLI struct {
 
 	Version VersionCmd `cmd:"" help:"Print version information."`
 
-	Setup  StubCmd  `cmd:"" help:"Idempotent root setup: nft table, systemd unit."`
+	Setup  SetupCmd `cmd:"" help:"Render the nft table and its systemd unit, and print the root commands to install them."`
 	Doctor StubCmd  `cmd:"" help:"Read-only health checks."`
 	Build  StubCmd  `cmd:"" help:"Build and publish a golden image."`
 	Up     UpCmd    `cmd:"" help:"Create and start a sandbox from its YAML definition."`
@@ -39,6 +39,7 @@ type CLI struct {
 	Logs   StubCmd  `cmd:"" help:"Show proxy and audit logs."`
 	Down   DownCmd  `cmd:"" help:"Collect logs, then delete the sandbox."`
 	Ls     LsCmd    `cmd:"" help:"List sandboxes."`
+	Proxy  ProxyCmd `cmd:"" help:"Manage sandy-proxy, the egress proxy (smokescreen)."`
 	Verify StubCmd  `cmd:"" help:"Run the security checklist inside a sandbox."`
 }
 

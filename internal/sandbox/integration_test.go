@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/jujhars13/llm-sandboxes/internal/config"
 	"github.com/jujhars13/llm-sandboxes/internal/incusx"
+	"github.com/jujhars13/llm-sandboxes/internal/proxy"
 )
 
 // TestIntegrationUpExecDown runs a sandbox through up → run → shell → down
@@ -52,6 +54,7 @@ func TestIntegrationUpExecDown(t *testing.T) {
 network: {bridge: sandybr0, cidr: 10.88.0.0/24, proxy: 10.88.0.1:3128}
 images: {it: {base: images:ubuntu/26.04/cloud, cloud_init: images/it.yaml}}
 default_image: it
+allowlist: [api.anthropic.com]
 sizes: {tiny: {cpu: 1, memory: 1GiB, disk: 10GiB}}
 harnesses:
   probe: {cmd: [sh, -c, 'echo "uid=$(id -u) cwd=$PWD proxy=$HTTPS_PROXY foo=$FOO args=$*"; exit 3', probe]}
@@ -71,16 +74,32 @@ env: {FOO: bar}
 		t.Fatal(err)
 	}
 	s.Image = image // bypasses config validation on purpose, see above
+	state := filepath.Join(home, "state")
+	p := &proxy.Proxy{Dir: proxy.DefaultDir(state), Global: g, Log: testWriter{t}}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	if st, err := p.Status(ctx); err != nil {
+		t.Skipf("docker: %v", err)
+	} else if st != proxy.NotCreated {
+		t.Skipf("sandy-proxy already exists (%s); this test would replace its config", st)
+	}
+	t.Cleanup(func() {
+		// The compose file is under a temp dir that is about to go.
+		out, err := exec.Command("docker", "compose", "--project-name", "sandy", "down").CombinedOutput()
+		if err != nil {
+			t.Errorf("removing sandy-proxy: %v\n%s", err, out)
+		}
+	})
+
 	m := &Manager{
 		Incus:    c,
+		Proxy:    p,
 		Config:   &config.Config{Dir: dir, Global: g, Sandboxes: map[string]*config.Sandbox{name: s}},
 		Home:     home,
-		StateDir: filepath.Join(home, "state"),
+		StateDir: state,
 		Log:      testWriter{t},
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -117,6 +136,27 @@ env: {FOO: bar}
 	b, err := os.ReadFile(filepath.Join(work, "out"))
 	if err != nil || strings.TrimSpace(string(b)) != "from-guest" {
 		t.Errorf("rw mount: %q, %v", b, err)
+	}
+
+	// egress: only the allowlist, and only through the proxy.
+	for _, tt := range []struct{ url, want string }{
+		{"https://api.anthropic.com/", "allowed"},
+		{"https://example.com/", "denied"},
+		{"http://169.254.169.254/", "denied"},
+	} {
+		out.Reset()
+		// A denied CONNECT fails (000); a denied plain request gets the proxy's 407.
+		script := `case $(curl -s -o /dev/null -w '%{http_code}' -m 15 "$1") in 000|407) echo denied;; *) echo allowed;; esac`
+		if _, err := m.Exec(ctx, name, ExecOptions{Command: []string{"sh", "-c", script, "sh", tt.url}, Stdout: &out}); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(out.String()); got != tt.want {
+			t.Errorf("%s: %s, want %s", tt.url, got, tt.want)
+		}
+	}
+	out.Reset()
+	if code, _ := m.Exec(ctx, name, ExecOptions{Command: []string{"curl", "-s", "--noproxy", "*", "-m", "5", "https://1.1.1.1"}, Stdout: &out}); code == 0 {
+		t.Error("direct egress without the proxy worked")
 	}
 
 	rows, err := m.List(ctx)

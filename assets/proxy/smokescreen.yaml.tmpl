@@ -1,0 +1,11 @@
+# Rendered by sandy from config.yaml; edits here are overwritten (ADR 0006).
+ip: {{ q .ProxyIP }}
+port: {{ .ProxyPort }}
+acl_file: /etc/smokescreen/acl.yaml
+allow_missing_role: true            # no client certs: every VM gets the default ACL
+# Public resolvers only, so the proxy can't resolve LAN or MagicDNS names.
+resolver_addresses: ["1.1.1.1:53", "9.9.9.9:53"]
+deny_ranges:
+{{- range .DenyRanges }}
+  - {{ q . }}
+{{- end }}

@@ -195,6 +195,35 @@ func TestUpCreatesStartsAndStamps(t *testing.T) {
 	}
 }
 
+type fakeProxy struct {
+	err   error
+	calls int
+}
+
+func (p *fakeProxy) Up(context.Context) error { p.calls++; return p.err }
+
+func TestUpStartsProxyFirst(t *testing.T) {
+	e := setup(t)
+	p := &fakeProxy{}
+	e.m.Proxy = p
+	if err := e.m.Up(context.Background(), "proj1"); err != nil {
+		t.Fatal(err)
+	}
+	if p.calls != 1 {
+		t.Errorf("proxy.Up calls = %d", p.calls)
+	}
+
+	e = setup(t)
+	e.m.Proxy = &fakeProxy{err: errors.New("docker not found")}
+	err := e.m.Up(context.Background(), "proj1")
+	if err == nil || !strings.Contains(err.Error(), "proxy: docker not found") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := e.srv.Instance("proj1"); ok {
+		t.Error("nothing should be created when the proxy fails")
+	}
+}
+
 func TestUpRefusesUnmanagedInstance(t *testing.T) {
 	e := setup(t)
 	if _, err := e.srv.CreateInstance(api.InstancesPost{Name: "proj1", Type: api.InstanceTypeVM}); err != nil {

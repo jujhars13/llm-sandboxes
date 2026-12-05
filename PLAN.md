@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy lifecycle, assets and `build` next.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build`, image cloud-init and `logs` next.
 
 ## What changes from v1
 
@@ -57,13 +57,15 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [ ] Commands `build` and `logs`.
 - [x] Interactive exec: raw mode, PTY, `window-resize` on the control websocket (`internal/term`). Not yet tried by hand in a real terminal.
 - [x] Secrets from a 0600 file or the keyring (`secret-tool`, `service/account`) into exec `Environment` only (`internal/secrets`).
-- [ ] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain), cloud-init.
+- [x] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain) and `sandy-nft.service`, rendered from `config.yaml` with golden-file tests. Bridge names are validated as interface names, since they go into the nft table.
+- [ ] Check `sandy.nft` with `sudo nft -c -f` and load it (unprivileged user namespaces are blocked on the dev host, so the unit test skips its syntax check).
 - [ ] `build <image>` for a single layer from a remote base: build VM, `cloud-init status --wait` (fail on error/degraded), disable cloud-init, publish as `<image>/<date>`, move the plain alias.
 - [ ] `assets/images/base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013).
 - [x] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
 - [x] Harness `env` (non-secret) applied on exec; `sandy run <name> [harness] [-- args]` picks any configured harness.
-- [ ] Proxy lifecycle via `docker compose -p sandy` (up/ps/restart).
-- [ ] Unit tests: rendered assets as golden files, command logic against the fake.
+- [x] Proxy lifecycle via `docker compose -p sandy` (`internal/proxy`): `sandy proxy up|status|restart`, and `sandy up` starts it first. Rendered files live in `~/.local/state/sandy/proxy`; an ACL change restarts the container (no reload in smokescreen). Mounts may not contain the state dir. Integration test: a real VM reaches an allowlisted host through the proxy; other hosts, the metadata IP and direct egress fail.
+- [x] `sandy setup` renders the nft table and unit into `~/.local/state/sandy/host` and prints the root commands to install them (doing them itself is M2).
+- [x] Unit tests: rendered assets as golden files, command logic against the fake.
 
 Exit: `sandy up` → `run` → `down` works with smokescreen replacing squid; checklist items from v1 section 7 pass by hand.
 
