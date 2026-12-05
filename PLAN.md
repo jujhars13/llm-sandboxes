@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-02):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1 scaffolding in place.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build` (base + `from:` layers, hardening-checked) done and built for real; `logs` done; Actions pinned; `up` timing explained (dir pool). Left: the root nft check, then the v1 checklist by hand.
 
 ## What changes from v1
 
@@ -47,27 +47,35 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [x] `go mod init`, kong wiring, `cmd/sandy` (stub commands).
 - [x] `justfile` with `build`, `test`, `test-integration`, `lint` (golangci-lint), `fmt` and `install` recipes. CI and docs call `just` recipes rather than raw `go` commands.
 - [x] GitHub Actions: CI (tidy check, golangci-lint, `just test`, goreleaser snapshot build) and tag-triggered release (linux amd64/arm64 tarballs, checksums, SBOM, build provenance attestation). Dependabot for Go modules and actions.
-- [ ] Pin GitHub Actions to commit SHAs.
+- [x] Pin GitHub Actions to commit SHAs (with `# vX.Y.Z` comments, so Dependabot keeps updating them).
 - [x] Versioning: tag is the version, `just release`, release workflow checks (ADR 0015).
 - [ ] Add the `v*` tag ruleset in GitHub settings (steps in README → Releasing).
-- [ ] Sample configs in `examples/` parse and validate in a unit test once `internal/config` exists.
-- [ ] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts; fake for tests.
-- [ ] Commands: `build`, `up`, `shell`, `run`, `logs`, `down`, `ls`.
-- [ ] Interactive exec: raw mode, PTY, `window-resize` on the control websocket.
-- [ ] Secrets from env/keyring into exec `Environment` only.
-- [ ] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain), cloud-init.
-- [ ] `build <image>` for a single layer from a remote base: build VM, `cloud-init status --wait` (fail on error/degraded), disable cloud-init, publish as `<image>/<date>`, move the plain alias.
-- [ ] `assets/images/base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013).
-- [ ] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
-- [ ] Harness `env` (non-secret) applied on exec; `sandy run <name> [harness]` picks any installed harness.
-- [ ] Proxy lifecycle via `docker compose -p sandy` (up/ps/restart).
-- [ ] Unit tests: rendered assets as golden files, command logic against the fake.
+- [x] Sample configs in `examples/` parse and validate in a unit test (`internal/config`).
+- [x] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts, typed errors (`ErrNotFound`, `ErrExists`, `ErrNotReady`) and exit codes; `incusx/fake` for tests. Integration test (create → ready → exec → files → hot-add virtiofs → list → delete) passes on the real daemon. VMs name the NIC themselves (`enp5s0`), so IPs are found by eth0's MAC.
+- [x] Why `up` is slow (measured 2026-12-05 on `sandy-it-default`, 1.6 GiB): **create 37 s** (the image is copied into a new volume because the `default` pool is `dir`, with no copy-on-write) and **start → agent 22 s** (firmware/OVMF with Secure Boot ~16 s before the kernel, guest boot 6 s, agent up at 4.7 s). Not virtiofs (same without mounts), not GRUB (timeout 0). The old ~2 min was the M0 test image.
+- [ ] Use a `btrfs` or `zfs` storage pool for sandy (create becomes a clone, ~1 s; also needed for snapshots in M3). `doctor` should warn on a `dir` pool. Optional: shorten the 2 s agent poll.
+- [ ] Set the guest hostname to the sandbox name on `up` (cloud-init is disabled, so it stays `distrobuilder-…`).
+- [x] Commands `up`, `shell`, `run`, `down`, `ls` (`internal/sandbox`). Instances sandy didn't create are never changed or deleted. `down` collects the guest audit log and refuses to delete if that fails (`--force` overrides); the full bundle is M2. Integration test: up → run → shell (rw mount both ways) → down on the real daemon.
+- [x] `ls`, `shell` and `down` work from Incus alone when the default config doesn't exist (or has no file for that sandbox). `shell` then gets the base and proxy env only (the proxy address is stored on the instance as `user.sandy.proxy`), no sandbox env or secrets. `up`, `run` and `build` still need the config; an explicit `--config` must exist.
+- [x] Command `logs`: `sandy logs <name>` shows that sandbox's proxy decisions (picked from the shared smokescreen log by source IP; `-f`, `--since`, `--json`), `--audit` the guest audit log (`ausearch`, raw `tail -F` with `-f`). Works without the config.
+- [x] Audit collection fixed: over exec, `ausearch` read stdin instead of the logs and returned nothing, so `down` had been saving empty `audit.txt` files. Now `--input-logs`, and `down` refuses (without `--force`) if the audit log comes back empty. Images are published with the build's audit log, journal and cloud-init logs cleared.
+- [x] Interactive exec: raw mode, PTY, `window-resize` on the control websocket (`internal/term`). Not yet tried by hand in a real terminal.
+- [x] Secrets from a 0600 file or the keyring (`secret-tool`, `service/account`) into exec `Environment` only (`internal/secrets`).
+- [x] `assets/`: embedded `compose.yaml`, smokescreen `config.yaml` and `acl.yaml`, `sandy.nft` (with the proxy-uid output chain) and `sandy-nft.service`, rendered from `config.yaml` with golden-file tests. Bridge names are validated as interface names, since they go into the nft table.
+- [ ] Check `sandy.nft` with `sudo nft -c -f` and load it (unprivileged user namespaces are blocked on the dev host, so the unit test skips its syntax check).
+- [x] `build <image>` (`Manager.Build`): build VM on `build_ip`, `cloud-init status --wait` (fails on error or degraded; status and logs saved under `~/.local/state/sandy/builds/<image>/<ts>/`), disable cloud-init, reset machine-id, publish as `<image>/<YYYYMMDD-HHMM>` with `sandy.*` properties (parent fingerprint, cloud-init hash), move the plain alias. `from:` layers work if the parent is already built (re-armed with a drop-in so cloud-init can't create the default `ubuntu` user). Every layer must pass a hardening check (no `ubuntu` user, sudo, sudo-rs or sshd; agent uid 1000 and unprivileged; root locked) before it is published. Build VMs use the smallest configured disk, since an image's root size is a floor for every sandbox made from it. `--keep-failed` keeps the VM to debug. Built and checked on the dev host: base + default layers, then a sandbox from them.
+- [x] `base.yaml` (hardening from ADR 0012) and `default.yaml` (Claude Code + pi, pinned, ADR 0013), in `examples/config/images/`. Fixed from real builds: integer `uid`, `SUDO_FORCE_REMOVE=yes` for the purge, hardening in one `sh -e` step (cloud-init only reports a failing *last* runcmd), `motd-news` off. Embedding them for a `sandy init` is a later convenience.
+- [x] `internal/env`: build the exec environment in the ADR 0014 layers (base, proxy, harness, sandbox, secrets), reject reserved and secret-looking names, root execs get the base layer only. Golden-file tests for the merged map.
+- [x] Harness `env` (non-secret) applied on exec; `sandy run <name> [harness] [-- args]` picks any configured harness.
+- [x] Proxy lifecycle via `docker compose -p sandy` (`internal/proxy`): `sandy proxy up|status|restart`, and `sandy up` starts it first. Rendered files live in `~/.local/state/sandy/proxy`; an ACL change restarts the container (no reload in smokescreen). Mounts may not contain the state dir. Integration test: a real VM reaches an allowlisted host through the proxy; other hosts, the metadata IP and direct egress fail.
+- [x] `sandy setup` renders the nft table and unit into `~/.local/state/sandy/host` and prints the root commands to install them (doing them itself is M2).
+- [x] Unit tests: rendered assets as golden files, command logic against the fake.
 
 Exit: `sandy up` → `run` → `down` works with smokescreen replacing squid; checklist items from v1 section 7 pass by hand.
 
 ### M2: config and safety
 
-- [ ] Global + per-sandbox YAML, strict decoding, validation (IP inside CIDR and unique, mounts exist, no config inside a mount source).
+- [x] Global + per-sandbox YAML, strict decoding, validation (IP inside CIDR and unique, mounts exist, no config inside a mount source). Done early, in M1; not yet checked: that a sandbox's harness is installed in its image (images don't declare their harnesses yet).
 - [ ] Static IP per sandbox via `ipv4.address` on the NIC (not cloud-init).
 - [ ] Multiple mounts with `rw` / `ro` modes.
 - [ ] `doctor` (read-only checks) and `setup` (idempotent root steps).

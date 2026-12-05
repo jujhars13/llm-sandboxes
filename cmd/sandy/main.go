@@ -13,21 +13,34 @@ import (
 
 var errNotImplemented = errors.New("not implemented yet")
 
-// CLI is the command surface from PLAN.md. Commands other than version are
+// exitError carries a command's exit code (e.g. the harness's) back to main.
+type exitError int
+
+func (e exitError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+
+// Globals are flags shared by every command.
+type Globals struct {
+	Config string `help:"Config directory (default: $XDG_CONFIG_HOME/sandy or ~/.config/sandy)." type:"path" env:"SANDY_CONFIG" placeholder:"DIR"`
+}
+
+// CLI is the command surface from PLAN.md. Commands not wired up yet are
 // stubs until their milestone lands.
 type CLI struct {
+	Globals
+
 	Version VersionCmd `cmd:"" help:"Print version information."`
 
-	Setup  StubCmd `cmd:"" help:"Idempotent root setup: nft table, systemd unit."`
-	Doctor StubCmd `cmd:"" help:"Read-only health checks."`
-	Build  StubCmd `cmd:"" help:"Build and publish a golden image."`
-	Up     StubCmd `cmd:"" help:"Create and start a sandbox from its YAML definition."`
-	Shell  StubCmd `cmd:"" help:"Open a recorded shell as the agent user."`
-	Run    StubCmd `cmd:"" help:"Run the configured harness, recorded."`
-	Logs   StubCmd `cmd:"" help:"Show proxy and audit logs."`
-	Down   StubCmd `cmd:"" help:"Collect the bundle, then delete the sandbox."`
-	Ls     StubCmd `cmd:"" help:"List sandboxes."`
-	Verify StubCmd `cmd:"" help:"Run the security checklist inside a sandbox."`
+	Setup  SetupCmd `cmd:"" help:"Render the nft table and its systemd unit, and print the root commands to install them."`
+	Doctor StubCmd  `cmd:"" help:"Read-only health checks."`
+	Build  BuildCmd `cmd:"" help:"Build an image layer with cloud-init and publish it."`
+	Up     UpCmd    `cmd:"" help:"Create and start a sandbox from its YAML definition."`
+	Shell  ShellCmd `cmd:"" help:"Open a login shell as the agent user."`
+	Run    RunCmd   `cmd:"" help:"Run the sandbox's harness (or another one)."`
+	Logs   LogsCmd  `cmd:"" help:"Show a sandbox's proxy decisions, or its audit log."`
+	Down   DownCmd  `cmd:"" help:"Collect logs, then delete one or more sandboxes."`
+	Ls     LsCmd    `cmd:"" help:"List sandboxes."`
+	Proxy  ProxyCmd `cmd:"" help:"Manage sandy-proxy, the egress proxy (smokescreen)."`
+	Verify StubCmd  `cmd:"" help:"Run the security checklist inside a sandbox."`
 }
 
 // VersionCmd prints build metadata.
@@ -54,6 +67,7 @@ func newParser(cli *CLI, opts ...kong.Option) (*kong.Kong, error) {
 		kong.Name("sandy"),
 		kong.Description("Run LLM coding harnesses inside locked-down Incus VMs."),
 		kong.UsageOnError(),
+		kong.Bind(&cli.Globals),
 	}, opts...)
 	return kong.New(cli, opts...)
 }
@@ -67,5 +81,10 @@ func main() {
 	}
 	ctx, err := parser.Parse(os.Args[1:])
 	parser.FatalIfErrorf(err)
-	parser.FatalIfErrorf(ctx.Run())
+	err = ctx.Run()
+	var code exitError
+	if errors.As(err, &code) {
+		os.Exit(int(code)) // the harness's own exit status, no extra message
+	}
+	parser.FatalIfErrorf(err)
 }

@@ -1,0 +1,16 @@
+# Installed as /etc/systemd/system/sandy-nft.service by sandy.
+[Unit]
+Description=sandy: egress lockdown for sandbox VMs (nft table inet sandy)
+Documentation=https://github.com/jujhars13/llm-sandboxes
+Wants=network-pre.target
+Before=network-pre.target
+# iifname matches by name, so the table can load before the bridge exists.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/sandy/sandy.nft
+RemainAfterExit=yes
+# No ExecStop: stopping the unit must not lift the lockdown.
+
+[Install]
+WantedBy=multi-user.target

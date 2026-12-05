@@ -40,7 +40,7 @@ jobs:
           want="sandy ${GITHUB_REF_NAME#v} "
           echo "$got"
           [[ "$got" == "$want"* ]] || { echo "::error::expected '$want...', got '$got'"; exit 1; }
-      - uses: anchore/sbom-action/download-syft@v0
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"

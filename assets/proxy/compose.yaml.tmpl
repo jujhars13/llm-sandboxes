@@ -1,0 +1,25 @@
+# Rendered by sandy from config.yaml; edits here are overwritten (ADR 0007).
+name: {{ .Project }}
+services:
+  {{ .Container }}:
+    image: {{ .Image }}
+    container_name: {{ .Container }}
+    network_mode: host                  # traffic hits INPUT, where inet sandy allows it
+    user: "{{ .UID }}:{{ .UID }}"                 # the nft output chain matches this uid
+    command: ["--config-file=/etc/smokescreen/config.yaml"]
+    volumes:
+      - type: bind
+        source: {{ q (path .Dir "smokescreen.yaml") }}
+        target: /etc/smokescreen/config.yaml
+        read_only: true
+      - type: bind
+        source: {{ q (path .Dir "acl.yaml") }}
+        target: /etc/smokescreen/acl.yaml
+        read_only: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 256m
+    restart: always
+    logging: {driver: local, options: {max-size: 50m, max-file: "20"}}

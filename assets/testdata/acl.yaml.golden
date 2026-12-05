@@ -1,0 +1,19 @@
+# Rendered by sandy from config.yaml `allowlist`; edits here are overwritten.
+# NB: "*.x" does not match "x".
+version: v1
+services: []
+default:
+  project: sandy
+  action: enforce
+  allowed_domains:
+    - "api.openai.com"
+    - "auth.openai.com"
+    - "chatgpt.com"
+    - "api.anthropic.com"
+    - "registry.npmjs.org"
+    - "pypi.org"
+    - "files.pythonhosted.org"
+    - "archive.ubuntu.com"
+    - "security.ubuntu.com"
+    - "github.com"
+    - "*.githubusercontent.com"

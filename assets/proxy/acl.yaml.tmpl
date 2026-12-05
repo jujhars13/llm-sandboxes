@@ -1,0 +1,11 @@
+# Rendered by sandy from config.yaml `allowlist`; edits here are overwritten.
+# NB: "*.x" does not match "x".
+version: v1
+services: []
+default:
+  project: sandy
+  action: enforce
+  allowed_domains:
+{{- range .Allowlist }}
+    - {{ q . }}
+{{- end }}

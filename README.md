@@ -42,7 +42,8 @@
 ## Planned usage
 
 ```bash
-sandy setup                   # one-off root steps: nft table, systemd unit
+sandy setup                   # renders the nft table + unit, prints the sudo steps to install them
+sandy proxy up|status|restart # sandy-proxy (smokescreen); `up` also starts it
 sandy doctor                  # read-only health checks
 sandy build sandy-default     # build (and its parents if stale), publish as sandy-default/<date>
 
