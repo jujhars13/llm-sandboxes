@@ -29,6 +29,10 @@ table inet sandy {
   chain output {
     type filter hook output priority filter - 10; policy accept;
     meta skuid {{ .UID }} oifname "{{ .Bridge }}" accept
+    # Replies on connections made *to* the proxy (e.g. the host's own health
+    # check on {{ .ProxyIP }}, which loops back over lo). New connections the proxy
+    # starts still meet the drops below at their first packet.
+    meta skuid {{ .UID }} ct state established,related accept
     meta skuid {{ .UID }} oifname "tailscale0" counter log prefix "sandy-proxy-drop " drop
     meta skuid {{ .UID }} ip daddr { {{ join .DenyV4 ", " }} } counter log prefix "sandy-proxy-drop " drop
     meta skuid {{ .UID }} ip6 daddr { {{ join .DenyV6 ", " }} } counter log prefix "sandy-proxy-drop " drop
