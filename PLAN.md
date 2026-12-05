@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build` (base + `from:` layers, hardening-checked) done and built for real; `logs` done; pinning Actions, the nft check and agent readiness left.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build` (base + `from:` layers, hardening-checked) done and built for real; `logs` done; Actions pinned; the nft check and agent readiness left.
 
 ## What changes from v1
 
@@ -47,7 +47,7 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [x] `go mod init`, kong wiring, `cmd/sandy` (stub commands).
 - [x] `justfile` with `build`, `test`, `test-integration`, `lint` (golangci-lint), `fmt` and `install` recipes. CI and docs call `just` recipes rather than raw `go` commands.
 - [x] GitHub Actions: CI (tidy check, golangci-lint, `just test`, goreleaser snapshot build) and tag-triggered release (linux amd64/arm64 tarballs, checksums, SBOM, build provenance attestation). Dependabot for Go modules and actions.
-- [ ] Pin GitHub Actions to commit SHAs.
+- [x] Pin GitHub Actions to commit SHAs (with `# vX.Y.Z` comments, so Dependabot keeps updating them).
 - [x] Versioning: tag is the version, `just release`, release workflow checks (ADR 0015).
 - [ ] Add the `v*` tag ruleset in GitHub settings (steps in README → Releasing).
 - [x] Sample configs in `examples/` parse and validate in a unit test (`internal/config`).
