@@ -2,7 +2,7 @@
 
 Delivery plan for `llm-sandboxes` (v2 of the hand-rolled Incus + squid + bash setup). Decisions are recorded in [docs/adr/](docs/adr/); this file tracks what gets built, in what order, and how we know it works.
 
-**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build` (base + `from:` layers, hardening-checked) done and built for real; `logs` done; Actions pinned; the nft check and agent readiness left.
+**Status (2026-12-05):** M0 spikes run ([findings](docs/m0-findings.md)); two checks open (both need root or an API key). M1: scaffolding, config, env, `incusx`, secrets and the `up`/`shell`/`run`/`down`/`ls` commands done; proxy (assets, lifecycle, `setup` rendering) done and tested against a real VM; `build` (base + `from:` layers, hardening-checked) done and built for real; `logs` done; Actions pinned; `up` timing explained (dir pool). Left: the root nft check, then the v1 checklist by hand.
 
 ## What changes from v1
 
@@ -52,7 +52,9 @@ Exit: a short M0 findings note in `docs/` and any ADRs updated or superseded.
 - [ ] Add the `v*` tag ruleset in GitHub settings (steps in README → Releasing).
 - [x] Sample configs in `examples/` parse and validate in a unit test (`internal/config`).
 - [x] `internal/incusx`: thin wrapper over `InstanceServer` with timeouts, typed errors (`ErrNotFound`, `ErrExists`, `ErrNotReady`) and exit codes; `incusx/fake` for tests. Integration test (create → ready → exec → files → hot-add virtiofs → list → delete) passes on the real daemon. VMs name the NIC themselves (`enp5s0`), so IPs are found by eth0's MAC.
-- [ ] Find out why the guest agent sometimes takes ~2 min to answer on `m0-derived/test` (M0 measured 3 s for create + start; a later full up → down took 65 s). Likely cloud-init or wait-online with no DNS; fix in `sandy-base`.
+- [x] Why `up` is slow (measured 2026-12-05 on `sandy-it-default`, 1.6 GiB): **create 37 s** (the image is copied into a new volume because the `default` pool is `dir`, with no copy-on-write) and **start → agent 22 s** (firmware/OVMF with Secure Boot ~16 s before the kernel, guest boot 6 s, agent up at 4.7 s). Not virtiofs (same without mounts), not GRUB (timeout 0). The old ~2 min was the M0 test image.
+- [ ] Use a `btrfs` or `zfs` storage pool for sandy (create becomes a clone, ~1 s; also needed for snapshots in M3). `doctor` should warn on a `dir` pool. Optional: shorten the 2 s agent poll.
+- [ ] Set the guest hostname to the sandbox name on `up` (cloud-init is disabled, so it stays `distrobuilder-…`).
 - [x] Commands `up`, `shell`, `run`, `down`, `ls` (`internal/sandbox`). Instances sandy didn't create are never changed or deleted. `down` collects the guest audit log and refuses to delete if that fails (`--force` overrides); the full bundle is M2. Integration test: up → run → shell (rw mount both ways) → down on the real daemon.
 - [x] `ls`, `shell` and `down` work from Incus alone when the default config doesn't exist (or has no file for that sandbox). `shell` then gets the base and proxy env only (the proxy address is stored on the instance as `user.sandy.proxy`), no sandbox env or secrets. `up`, `run` and `build` still need the config; an explicit `--config` must exist.
 - [x] Command `logs`: `sandy logs <name>` shows that sandbox's proxy decisions (picked from the shared smokescreen log by source IP; `-f`, `--since`, `--json`), `--audit` the guest audit log (`ausearch`, raw `tail -F` with `-f`). Works without the config.
